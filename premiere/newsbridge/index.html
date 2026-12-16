@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>News Bridge</title>
+<style>
+  body { background: #232323; color: #ddd; font: 12px -apple-system, Helvetica, sans-serif; margin: 10px; }
+  h1 { font-size: 13px; margin: 0 0 6px; color: #ffcc00; }
+  #state { font-weight: bold; }
+  #log { white-space: pre-wrap; font: 11px Menlo, monospace; color: #aaa; max-height: 180px; overflow: auto; }
+  .ok { color: #4cd07d; } .bad { color: #ff5a6a; }
+</style>
+</head>
+<body>
+<h1>News Bridge</h1>
+<div>Status: <span id="state">starting…</span></div>
+<div id="jobs"></div>
+<div id="log"></div>
+<script src="main.js"></script>
+</body>
+</html>

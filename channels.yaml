@@ -1,0 +1,598 @@
+# One entry per YouTube-style channel. `python3 make.py <channel-key> --videos N` makes N new videos;
+# `python3 make.py --all` makes every active channel's `videos_per_execute`, in `execution_order`, under one lock.
+# kind: news  -> news_run_prompt (+ football_knowledge_prompt) + engine/news*.py, 2D motion graphics edited in
+#                Premiere Pro (FFmpeg backup). news-daily and football.
+# kind: story -> run_prompt / horror_run_prompt + engine/build.py, Blender 3D (2D backup per scene), original
+#                AI-written stories that are never repeated (engine/history.py ledger). kids-cartoon, kids-education, horror.
+# Channels with `retired: true` are refused by make.py (code, assets and history are kept).
+# Voices: any `edge-tts --list-voices` name. Kids music styles: pluck | bouncy | lullaby | nature | none; horror: horror.
+
+execution_order: [news-daily, football, kids-cartoon, kids-education, horror]   # --all: Premiere channels, then Blender
+
+news_run_prompt: |
+  CREATE phase, NEWS (CLAUDE.md "News: CREATE") for "{channel_name}" ({channel_key}) in {video_dir}.
+  Date: {date}. Candidates: {stories_path} ({n_candidates} fresh stories, focus "{focus}"; read it once).
+  Pick EXACTLY {n_stories} stories, about {mix} (india : global) when possible. {what}.
+  {updates}
+  Voices: host {voice_host}, quiz {voice_quiz}, rate "{rate}".
+  Preview: at most {max_previews} runs of `--preview` in this phase (enforced: a further call is refused). It also
+  checks titles, quiz answers and story ages, so fix everything it prints in one edit.
+  Recent titles on this channel (never reuse): {used_titles}
+  Style (docs/style-guide.md): "template" {template}, "series" "{series}", plus "caption" (one line + one emoji + a question).
+  {channel_rules}
+
+football_knowledge_prompt: |
+  CREATE phase, FOOTBALL KNOWLEDGE (CLAUDE.md "News: CREATE" + "Football") for "{channel_name}" in {video_dir}.
+  Date: {date}. Topic: "{topic_title}" ({topic_category}). Sources: {stories_path} (the Wikipedia text of
+  {pages}; read it once). Every number, name and date must be in that text; write in your own words.
+  Write ONE script.json with format "news", "kind": "knowledge", exactly 1 story (key A, id "k1"): {what}.
+  Voices: host {voice_host}, quiz {voice_quiz}, rate "{rate}". Preview: at most {max_previews} runs of `--preview`.
+  Style (docs/style-guide.md): "template" {template}, "series" "{series}", plus "caption" (one line + one emoji + a question).
+  Knowledge topics already made (never repeat): {used_topics}
+  Recent titles on this channel (never reuse): {used_titles}
+
+run_prompt: |
+  CREATE phase, KIDS (CLAUDE.md "Kids: CREATE") for "{channel_name}" ({channel_key}) in {video_dir}.
+  Topic: {topic}
+  {topic_history}
+  Story ledger (last {ledger_n} premises of this channel, never repeat one; a broad topic may repeat ONLY with a new
+  story, setting, side character and lesson angle):
+  {ledger}
+  {uniqueness}
+  {renderer_note}
+
+  Style (docs/style-guide.md, read it first): template {template} (allowed: {templates}), series "{series}",
+  sets for this video: at least 3 of {home_sets}. Recurring friends: {friends}.
+  script.json settings: channel {channel_key}, voice {voice}, rate "{rate}", duration_range {duration}, {scenes} scenes,
+  music {music}, fade_color {fade_color}, caption_accent {caption_accent}.
+  Host: {host_name} (engine/characters/{host_module}.py): {host_look}
+
+  Show, don't tell (docs/style-guide.md; the script is checked before the build and every scene's frames by a vision
+  check after it): every character, thing, shape and action the narration names is ON SCREEN in that scene. Put it on
+  the stage and list it in the scene's "shows": {{"characters": ["Bibi", "Mama Bunny"], "items": ["cookie_jar",
+  "key:star"], "action": "reach", "uses": "cookie_jar"}}. Things come ONLY from the catalogue in engine/API.md
+  ("story_item": cookie_jar, note, book (with a picture), key, cake, gift_box, box, window, tiles, tray; toybox with
+  "contents"; party_things; ...); no character that is not in shows may be on the stage. Every scene has a visible host
+  action (walk, tiptoe, reach, pick_up, hold_up, open_lid, peek, point, give, read, jump, dance), never just standing,
+  nodding or waving; in at least half the scenes the host uses a thing ("uses": a thing next to it or in its paw).
+  "payoff": the reveal thing (e.g. "cake"), shown in the LAST scene: the Short ends on it, held ~1 s, no fade-out.
+  One third-person narrator (a character's own words in "quotes" or the bubble); never say a format label ("What
+  happens next?", "the reveal", "search round"). Title <= 50 characters. tags.txt only about this story: never the
+  title itself, no "bedtime"/"lullaby"/"song" tags unless the video is one. Check with
+  `python3 -m engine.story_rules {video_dir}` (no issues) before the preview.
+
+  Channel brief:
+  {prompt}
+  Channel checks:
+  {extra_checks}
+
+horror_run_prompt: |
+  CREATE phase, HORROR (CLAUDE.md "Horror: CREATE") for "{channel_name}" ({channel_key}) in {video_dir}.
+  Sub-genre this time: {sub_genre}. {short_note}
+  Story ledger (last {ledger_n} premises of this channel, never repeat one or its twist):
+  {ledger}
+  Style (docs/style-guide.md, read it first): template {template}, series "{series}".
+  Sets: {sets}. Host: {host_name} ({host_look}).
+  script.json settings: channel {channel_key}, voice {voice}, rate "{rate}", voice_pitch "{pitch}" (narrator voice pitch), duration_range {duration},
+  {scenes} scenes, music {music}, fade_color {fade_color}, caption_accent {caption_accent}.
+  Short (teaser): duration_range {short_duration}, 5-7 scenes reusing main scenes' stages, ends on a cliffhanger.
+  Channel checks:
+  {extra_checks}
+
+channels:
+
+  news-daily:
+    name: News Daily Quiz
+    kind: news
+    style: {series: "The Daily News Quiz", default_template: ONE_FACT, templates: [ONE_FACT]}   # docs/style-guide.md
+    engine: "2D motion graphics + Premiere (FFmpeg backup)"
+    content: "real news from RSS (facts only from sources)"
+    videos_per_execute_note: "N counts videos: batches of 1 roundup + 1 Short per story"
+    audience: teens and adults (general audience), India + world
+    language: en
+    voices: {host: en-IN-NeerjaNeural, quiz: en-IN-PrabhatNeural}   # quiz voice reads questions' reveals
+    rate: "+4%"
+    stories: [3, 5]                     # stories per roundup (min, max)
+    per_run: {roundup: 1, shorts: 4}    # each batch: 1 roundup of `shorts` stories + 1 Short per story (5 videos)
+    videos_per_execute: 2               # `make.py news-daily` / `--all` make this many NEW videos (--videos N overrides)
+    daily_target: 0                     # 0 = off (no daily limit). > 0: an execution never takes today's total past it
+    max_batches_per_run: 12             # safety cap on batches in one execution (12 x 5 = 60 videos)
+    roundup_min_stories_fit: 2          # last batch: keep a (shorter) roundup down to this many stories
+    max_previews: {CREATE: 2, FIX: 1}   # `news_build --preview` calls allowed per phase of a batch (enforced)
+    keep_media: false                   # false: after an OK run delete its ProRes alpha clips (~2 GB/roundup);
+                                        # the .prproj, job.json, voice, music, bg and final videos stay
+    rotation:                           # category focus of run N today = rotation[(N-1) % len]
+      - {name: top news, categories: [all]}
+      - {name: tech + science, categories: [tech, science, health]}
+      - {name: sports + entertainment, categories: [sports, entertainment]}
+      - {name: business + money, categories: [business, climate]}
+      - {name: world + India, categories: [world, politics]}
+    roundup: {width: 1920, height: 1080, fps: 24, duration: [180, 300]}
+    short: {width: 1080, height: 1920, fps: 24, duration: [35, 55]}
+    music: {style: news, volume: 0.10, duck_db: -12}    # bed under everything, ducked while the voice speaks
+    palette:                            # RGB; used by engine/news_gfx.py for every template
+      bg: [11, 16, 36]
+      bg2: [24, 36, 82]
+      panel: [255, 255, 255]
+      ink: [14, 18, 34]
+      text: [255, 255, 255]
+      accent: [255, 204, 0]             # yellow: highlights, countdown, score
+      good: [40, 210, 120]              # correct answer
+      bad: [255, 72, 88]                # wrong / disagree
+      a: [0, 186, 255]                  # option / poll A
+      b: [255, 122, 0]                  # option / poll B
+      c: [180, 110, 255]
+      d: [255, 90, 160]
+      india: [255, 153, 51]
+      global: [0, 170, 200]
+    premiere:
+      timeout_roundup: 1500             # s to wait for the Premiere bridge on a roundup, then FFmpeg backup
+      timeout_short: 420                # s per Short
+      heartbeat_max_age: 20             # s: an older bridge heartbeat = panel not running -> backup at once
+      export_preset: "/Applications/Adobe Premiere Pro 2027/Adobe Premiere Pro 2027.app/Contents/MediaIO/systempresets/4E49434B_48323634/00 - Match Source - High bitrate.epr"
+    news:
+      max_age_hours: 24
+      widen_hours: 36                   # fewer than min_fresh fresh stories: look back this far, then drop the focus
+      min_fresh: 4
+      used_days: 2                      # stories used today and yesterday are excluded (unless they have news)
+      min_outlets: 2                    # "trending" = covered by 2+ outlets
+      cluster_threshold: 0.5            # headline key-word overlap to count as the same story
+      candidates: 10
+      region_mix: {india: 2, global: 3}
+      # Reuters and AP have no public RSS any more (left out). Google News aggregates many outlets
+      # (its feed notice says personal, non-commercial use: check the terms before monetising).
+      feeds:                            # free public RSS; `category` = the feed's topic (helps classify its items)
+        # --- top / general
+        - {name: google-india, outlet: Google News, aggregator: true, region: india, url: "https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: google-nation, outlet: Google News, aggregator: true, region: india, url: "https://news.google.com/rss/headlines/section/topic/NATION?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: google-world, outlet: Google News, aggregator: true, region: global, url: "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: bbc-world, outlet: BBC News, region: global, url: "https://feeds.bbci.co.uk/news/world/rss.xml"}
+        - {name: bbc-india, outlet: BBC News, region: india, url: "https://feeds.bbci.co.uk/news/world/asia/india/rss.xml"}
+        - {name: hindu-national, outlet: The Hindu, region: india, url: "https://www.thehindu.com/news/national/feeder/default.rss"}
+        - {name: hindu-world, outlet: The Hindu, region: global, url: "https://www.thehindu.com/news/international/feeder/default.rss"}
+        - {name: express-india, outlet: The Indian Express, region: india, url: "https://indianexpress.com/section/india/feed/"}
+        - {name: express-world, outlet: The Indian Express, region: global, url: "https://indianexpress.com/section/world/feed/"}
+        - {name: ndtv-top, outlet: NDTV, region: india, url: "https://feeds.feedburner.com/ndtvnews-top-stories"}
+        - {name: ndtv-world, outlet: NDTV, region: global, url: "https://feeds.feedburner.com/ndtvnews-world-news"}
+        - {name: mint, outlet: Mint, region: india, url: "https://www.livemint.com/rss/news"}
+        - {name: toi-top, outlet: The Times of India, region: india, url: "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"}
+        - {name: aljazeera, outlet: Al Jazeera, region: global, url: "https://www.aljazeera.com/xml/rss/all.xml"}
+        - {name: npr-world, outlet: NPR, region: global, url: "https://feeds.npr.org/1004/rss.xml"}
+        # --- tech
+        - {name: google-tech, outlet: Google News, aggregator: true, region: global, category: tech, url: "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: bbc-tech, outlet: BBC News, region: global, category: tech, url: "https://feeds.bbci.co.uk/news/technology/rss.xml"}
+        - {name: express-tech, outlet: The Indian Express, region: india, category: tech, url: "https://indianexpress.com/section/technology/feed/"}
+        - {name: mint-tech, outlet: Mint, region: india, category: tech, url: "https://www.livemint.com/rss/technology"}
+        - {name: gadgets360, outlet: Gadgets 360, region: india, category: tech, url: "https://feeds.feedburner.com/gadgets360-latest"}
+        - {name: techcrunch, outlet: TechCrunch, region: global, category: tech, url: "https://techcrunch.com/feed/"}
+        - {name: verge, outlet: The Verge, region: global, category: tech, url: "https://www.theverge.com/rss/index.xml"}
+        # --- science / health
+        - {name: google-science, outlet: Google News, aggregator: true, region: global, category: science, url: "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: google-health, outlet: Google News, aggregator: true, region: india, category: health, url: "https://news.google.com/rss/headlines/section/topic/HEALTH?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: bbc-science, outlet: BBC News, region: global, category: science, url: "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"}
+        - {name: hindu-scitech, outlet: The Hindu, region: india, category: science, url: "https://www.thehindu.com/sci-tech/feeder/default.rss"}
+        - {name: npr-science, outlet: NPR, region: global, category: science, url: "https://feeds.npr.org/1007/rss.xml"}
+        - {name: sciencedaily, outlet: ScienceDaily, region: global, category: science, url: "https://www.sciencedaily.com/rss/top/science.xml"}
+        # --- business
+        - {name: google-business, outlet: Google News, aggregator: true, region: india, category: business, url: "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: bbc-business, outlet: BBC News, region: global, category: business, url: "https://feeds.bbci.co.uk/news/business/rss.xml"}
+        - {name: hindu-business, outlet: The Hindu, region: india, category: business, url: "https://www.thehindu.com/business/feeder/default.rss"}
+        - {name: express-business, outlet: The Indian Express, region: india, category: business, url: "https://indianexpress.com/section/business/feed/"}
+        - {name: mint-markets, outlet: Mint, region: india, category: business, url: "https://www.livemint.com/rss/markets"}
+        - {name: ndtv-profit, outlet: NDTV Profit, region: india, category: business, url: "https://feeds.feedburner.com/ndtvprofit-latest"}
+        - {name: et-top, outlet: The Economic Times, region: india, category: business, url: "https://economictimes.indiatimes.com/rssfeedstopstories.cms"}
+        - {name: npr-business, outlet: NPR, region: global, category: business, url: "https://feeds.npr.org/1019/rss.xml"}
+        # --- sports
+        - {name: google-sports, outlet: Google News, aggregator: true, region: india, category: sports, url: "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: bbc-sport, outlet: BBC Sport, region: global, category: sports, url: "https://feeds.bbci.co.uk/sport/rss.xml"}
+        - {name: hindu-sport, outlet: The Hindu, region: india, category: sports, url: "https://www.thehindu.com/sport/feeder/default.rss"}
+        - {name: express-sports, outlet: The Indian Express, region: india, category: sports, url: "https://indianexpress.com/section/sports/feed/"}
+        - {name: ndtv-sports, outlet: NDTV Sports, region: india, category: sports, url: "https://feeds.feedburner.com/ndtvsports-latest"}
+        - {name: mint-sports, outlet: Mint, region: india, category: sports, url: "https://www.livemint.com/rss/sports"}
+        - {name: cricinfo, outlet: ESPNcricinfo, region: india, category: sports, url: "https://www.espncricinfo.com/rss/content/story/feeds/0.xml"}
+        # --- entertainment
+        - {name: google-entertainment, outlet: Google News, aggregator: true, region: india, category: entertainment, url: "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: bbc-entertainment, outlet: BBC News, region: global, category: entertainment, url: "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"}
+        - {name: hindu-entertainment, outlet: The Hindu, region: india, category: entertainment, url: "https://www.thehindu.com/entertainment/feeder/default.rss"}
+        - {name: express-entertainment, outlet: The Indian Express, region: india, category: entertainment, url: "https://indianexpress.com/section/entertainment/feed/"}
+      filters:                          # case-insensitive; a hit drops the item before clustering
+        live_words: ["live ", "live:", "live updates", "live blog", "developing", "breaking:", "as it happened", "minute by minute"]
+        rumour_words: [unconfirmed, rumour, rumor, "yet to be confirmed", "could not be verified", "speculation", "viral video claims"]
+        violence_words: [killed, kills, killing, dead, death toll, murder, massacre, beheaded, behead, rape, raped, stabbing,
+                         stabbed, shooting, shot dead, gunman, lynch, torture, bodies, corpse, blast, bomb, suicide,
+                         gruesome, graphic, mutilat, slaughter, airstrike, terror attack, hostage, execution]
+        # celebrity gossip / private lives (never a candidate). gossip_words: checked in the TITLE; gossip_text_words:
+        # unambiguous phrases, also checked in the summary. A story whose items are >= 30 % gossip is dropped whole.
+        gossip_words: ["affair ", "an affair", "affairs with", girlfriend, boyfriend, "ex-wife", "ex-husband", "ex-girlfriend",
+                       "ex-boyfriend", "love life", "are dating", "is dating", "was dating", "dating rumour", "dating rumor",
+                       "romance ", "romantic", "rumoured couple", "rumored couple", "makes it official", "date night",
+                       "breakup", "break-up", "broke up", "splits from", "split from", divorce, alimony, honeymoon,
+                       "kiss ", kissed, kissing, "spotted with", "red carpet", bikini, steamy, flaunts, sizzles,
+                       "hot pics", "hot photos", "viral pic", "throwback pic", "instagram post", "slams trolls", trolled,
+                       "net worth", "first move", "leaked chat", "bigg boss", "wedding pics", "wedding photos",
+                       "wedding look", "announces engagement", "gets engaged", wags]
+        gossip_text_words: ["affair with", "had an affair", "admits affair", "admitted affair", "admitted to an affair",
+                            "love affair", "secret affair", "extramarital", infidelity, "cheated on", "cheating on",
+                            "cheating scandal", "romantic relationship", "secret relationship", "intimate relationship",
+                            paparazzi, "baby bump", "pregnancy rumour", "wardrobe malfunction", "sexcapade"]
+        skip_words: [horoscope, "photos:", "in pics", "quiz:", "watch:", "video:", "opinion |", "obituary"]
+    prompt: |
+      A daily news QUIZ roundup that makes viewers play along: guess, vote, keep score, comment.
+    extra_checks:
+      - Every number and proper name comes from the story's sources; wording is our own; neutral on contested topics.
+
+  football:
+    name: Football Quiz Daily
+    style: {series: "Football Quiz Daily", default_template: QUESTION_HOOK, templates: [SPLIT_SCREEN, QUESTION_HOOK, ONE_FACT]}
+    kind: news
+    gfx_theme: football                 # engine/news_gfx.py: pitch-green palette, scoreboards, tables, formations
+    brand: FOOTBALL QUIZ
+    engine: "2D motion graphics + Premiere (FFmpeg backup)"
+    content: "football news from RSS + knowledge videos from Wikipedia (fetched at run time)"
+    audience: teens and adults (football fans), India + world
+    language: en
+    voices: {host: en-GB-RyanNeural, quiz: en-IN-PrabhatNeural}   # energetic commentator + quiz voice
+    rate: "+8%"
+    stories: [2, 4]
+    per_run: {roundup: 1, shorts: 3}    # a news batch: 1 roundup of 3 stories + 3 Shorts
+    videos_per_execute: 2
+    daily_target: 0
+    max_batches_per_run: 12
+    roundup_min_stories_fit: 2
+    knowledge_share: 0.34               # ~1 of every 3 football videos is a knowledge video (kept over time, logged)
+    max_previews: {CREATE: 2, FIX: 1}
+    keep_media: false
+    rotation:
+      - {name: results + matches, categories: [results]}
+      - {name: transfers, categories: [transfers]}
+      - {name: leagues + tables, categories: [leagues]}
+      - {name: Indian football, categories: [india]}
+      - {name: international, categories: [international]}
+    roundup: {width: 1920, height: 1080, fps: 24, duration: [150, 270]}
+    knowledge_video: {width: 1920, height: 1080, fps: 24, duration: [120, 240]}   # one landscape knowledge video, 2-4 min
+    short: {width: 1080, height: 1920, fps: 24, duration: [35, 55]}
+    music: {style: news, volume: 0.10, duck_db: -12, bpm: 112}
+    palette:                            # pitch green
+      bg: [8, 42, 24]
+      bg2: [18, 92, 48]
+      panel: [255, 255, 255]
+      ink: [10, 26, 16]
+      text: [255, 255, 255]
+      accent: [255, 214, 0]
+      good: [40, 220, 120]
+      bad: [255, 72, 88]
+      a: [0, 186, 255]
+      b: [255, 122, 0]
+      c: [180, 110, 255]
+      d: [255, 90, 160]
+      india: [255, 153, 51]
+      global: [0, 170, 200]
+      pitch: [30, 130, 64]              # "pitch" switches news_gfx to the football theme (mown stripes + lines)
+    premiere:
+      timeout_roundup: 1500
+      timeout_short: 420
+      heartbeat_max_age: 20
+      export_preset: "/Applications/Adobe Premiere Pro 2027/Adobe Premiere Pro 2027.app/Contents/MediaIO/systempresets/4E49434B_48323634/00 - Match Source - High bitrate.epr"
+    news:
+      max_age_hours: 36                 # football trending = 2+ outlets in the last 24-36 h
+      widen_hours: 48
+      min_fresh: 3
+      used_days: 2
+      min_outlets: 2
+      cluster_threshold: 0.5
+      candidates: 8
+      region_mix: {india: 1, global: 2}
+      reported_label: true              # transfer stories without a confirmation word are "reported" (never done deals)
+      india_words: [isl, aiff, "i-league", bagan, mohun, "east bengal", kerala, blasters, chhetri, "bengaluru fc",
+                    "mumbai city", "fc goa", odisha, jamshedpur, "santosh trophy", "durand cup", "blue tigers"]
+      categories:                       # first match wins; key words of the football feeds' headlines
+        - [india, "isl indian aiff i-league bagan mohun bengal blasters chhetri bengaluru odisha jamshedpur santosh durand stimac marquez india"]
+        - [international, "world cup qualifier qualifiers qualifying euro euros copa nations friendly national squad fifa afc asian international"]
+        - [transfers, "transfer transfers sign signs signing signed deal loan bid fee contract joins target talks release clause agree agreed move"]
+        - [results, "beat beats win wins won draw draws defeat defeats lose loses lost score scores goal goals hat-trick thrash victory stun stuns comeback penalty equaliser winner result"]
+        - [leagues, "table league leagues title standings points relegation promotion top premier liga serie bundesliga ligue champions season"]
+      feeds:                            # football-only public RSS
+        - {name: bbc-football, outlet: BBC Sport, region: global, url: "https://feeds.bbci.co.uk/sport/football/rss.xml"}
+        - {name: sky-football, outlet: Sky Sports, region: global, url: "https://www.skysports.com/rss/12040"}
+        - {name: espn-fc, outlet: ESPN, region: global, url: "https://www.espn.com/espn/rss/soccer/news"}
+        - {name: goal, outlet: Goal, aggregator: true, region: global, url: "https://news.google.com/rss/search?q=site:goal.com+when:2d&hl=en-GB&gl=GB&ceid=GB:en"}   # Goal has no public RSS
+        - {name: fourfourtwo, outlet: FourFourTwo, region: global, url: "https://www.fourfourtwo.com/feeds/all"}
+        - {name: guardian-football, outlet: The Guardian, region: global, url: "https://www.theguardian.com/football/rss"}
+        - {name: independent-football, outlet: The Independent, region: global, url: "https://www.independent.co.uk/sport/football/rss"}
+        - {name: hindu-football, outlet: The Hindu, region: india, url: "https://www.thehindu.com/sport/football/feeder/default.rss"}
+        - {name: express-football, outlet: The Indian Express, region: india, url: "https://indianexpress.com/section/sports/football/feed/"}
+        - {name: khelnow, outlet: Khel Now, region: india, url: "https://khelnow.com/feed"}
+        - {name: google-football-in, outlet: Google News, aggregator: true, region: india, url: "https://news.google.com/rss/search?q=football+when:1d&hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: google-isl, outlet: Google News, aggregator: true, region: india, category: india, url: "https://news.google.com/rss/search?q=%22Indian+Super+League%22+OR+%22Indian+football%22+when:2d&hl=en-IN&gl=IN&ceid=IN:en"}
+        - {name: google-football-world, outlet: Google News, aggregator: true, region: global, url: "https://news.google.com/rss/search?q=%22Premier+League%22+OR+%22Champions+League%22+OR+%22La+Liga%22+when:1d&hl=en-GB&gl=GB&ceid=GB:en"}
+      filters:
+        live_words: ["live ", "live:", "live updates", "live blog", "as it happened", "minute by minute", "live score", "live stream", "how to watch"]
+        rumour_words: [unconfirmed, "could not be verified", "viral video claims", "gossip column", "transfer gossip"]
+        violence_words: [killed, kills, killing, dead, death, died, dies, murder, stabbing, stabbed, "shot dead", gunman, bomb,
+                         suicide, gruesome, graphic, hostage, terror, assault, "sexual", abuse, racist abuse, arrested, crash]
+        # celebrity gossip / private lives (never a candidate). gossip_words: checked in the TITLE; gossip_text_words:
+        # unambiguous phrases, also checked in the summary. A story whose items are >= 30 % gossip is dropped whole.
+        gossip_words: ["affair ", "an affair", "affairs with", girlfriend, boyfriend, "ex-wife", "ex-husband", "ex-girlfriend",
+                       "ex-boyfriend", "love life", "are dating", "is dating", "was dating", "dating rumour", "dating rumor",
+                       "romance ", "romantic", "rumoured couple", "rumored couple", "makes it official", "date night",
+                       "breakup", "break-up", "broke up", "splits from", "split from", divorce, alimony, honeymoon,
+                       "kiss ", kissed, kissing, "spotted with", "red carpet", bikini, steamy, flaunts, sizzles,
+                       "hot pics", "hot photos", "viral pic", "throwback pic", "instagram post", "slams trolls", trolled,
+                       "net worth", "first move", "leaked chat", "bigg boss", "wedding pics", "wedding photos",
+                       "wedding look", "announces engagement", "gets engaged", wags]
+        gossip_text_words: ["affair with", "had an affair", "admits affair", "admitted affair", "admitted to an affair",
+                            "love affair", "secret affair", "extramarital", infidelity, "cheated on", "cheating on",
+                            "cheating scandal", "romantic relationship", "secret relationship", "intimate relationship",
+                            paparazzi, "baby bump", "pregnancy rumour", "wardrobe malfunction", "sexcapade"]
+        skip_words: ["photos:", "in pics", "quiz:", "watch:", "video:", "opinion |", "obituary", "betting", "odds", "tips", "predictions:", "fantasy", "dream11", "player ratings"]
+    knowledge:
+      categories: [legends, club_history, world_cup, records, rules, tactics, famous_matches, stadiums, indian_football, fun_facts]
+      max_chars_per_page: 9000          # Wikipedia plain text kept per page (lead + first sections)
+      topics:                           # key: [category, title, [English Wikipedia pages]]
+        pele: [legends, "Pelé", ["Pelé"]]
+        maradona: [legends, "Diego Maradona", ["Diego Maradona"]]
+        cruyff: [legends, "Johan Cruyff", ["Johan Cruyff"]]
+        puskas: [legends, "Ferenc Puskás", ["Ferenc Puskás"]]
+        yashin: [legends, "Lev Yashin", ["Lev Yashin"]]
+        marta: [legends, "Marta", ["Marta (footballer)"]]
+        eusebio: [legends, "Eusébio", ["Eusébio"]]
+        real_madrid: [club_history, "Real Madrid's history", ["History of Real Madrid CF"]]
+        liverpool: [club_history, "Liverpool FC's history", ["History of Liverpool F.C."]]
+        mohun_bagan: [club_history, "Mohun Bagan", ["Mohun Bagan Super Giant"]]
+        east_bengal: [club_history, "East Bengal", ["East Bengal FC"]]
+        ajax: [club_history, "Ajax", ["AFC Ajax"]]
+        wc_1930: [world_cup, "The first World Cup (1930)", ["1930 FIFA World Cup"]]
+        wc_1950: [world_cup, "The 1950 World Cup", ["1950 FIFA World Cup"]]
+        wc_1970: [world_cup, "The 1970 World Cup", ["1970 FIFA World Cup"]]
+        wc_trophy: [world_cup, "The World Cup trophy", ["FIFA World Cup Trophy"]]
+        womens_wc: [world_cup, "The Women's World Cup", ["FIFA Women's World Cup"]]
+        ballon_dor: [records, "The Ballon d'Or", ["Ballon d'Or"]]
+        golden_shoe: [records, "The European Golden Shoe", ["European Golden Shoe"]]
+        invincibles: [records, "Arsenal's Invincibles", ["The Invincibles (football)"]]
+        leicester: [records, "Leicester City's 5000-1 title", ["2015–16 Leicester City F.C. season"]]
+        offside: [rules, "The offside rule explained", ["Offside (association football)"]]
+        penalty: [rules, "The penalty kick", ["Penalty kick (association football)"]]
+        var: [rules, "VAR explained", ["Video assistant referee"]]
+        shootout: [rules, "Penalty shoot-outs", ["Penalty shoot-out (association football)"]]
+        laws: [rules, "The Laws of the Game", ["Laws of the Game (association football)"]]
+        total_football: [tactics, "Total Football", ["Total Football"]]
+        catenaccio: [tactics, "Catenaccio", ["Catenaccio"]]
+        tiki_taka: [tactics, "Tiki-taka", ["Tiki-taka"]]
+        gegenpressing: [tactics, "Gegenpressing", ["Gegenpressing"]]
+        formations: [tactics, "Football formations", ["Formation (association football)"]]
+        istanbul_2005: [famous_matches, "The 2005 Champions League final", ["2005 UEFA Champions League final"]]
+        final_1999: [famous_matches, "The 1999 Champions League final", ["1999 UEFA Champions League final"]]
+        maracanazo: [famous_matches, "The Maracanazo", ["Uruguay v Brazil (1950 FIFA World Cup)"]]
+        hand_of_god: [famous_matches, "Argentina v England 1986", ["Argentina v England (1986 FIFA World Cup)"]]
+        final_2022: [famous_matches, "The 2022 World Cup final", ["2022 FIFA World Cup final"]]
+        maracana: [stadiums, "The Maracanã", ["Maracanã Stadium"]]
+        wembley: [stadiums, "Wembley Stadium", ["Wembley Stadium"]]
+        camp_nou: [stadiums, "Camp Nou", ["Camp Nou"]]
+        salt_lake: [stadiums, "Salt Lake Stadium", ["Salt Lake Stadium"]]
+        san_siro: [stadiums, "San Siro", ["San Siro"]]
+        india_team: [indian_football, "India's national team", ["India national football team"]]
+        isl: [indian_football, "The Indian Super League", ["Indian Super League"]]
+        durand_cup: [indian_football, "The Durand Cup", ["Durand Cup"]]
+        santosh: [indian_football, "The Santosh Trophy", ["Santosh Trophy"]]
+        asiad_1951: [indian_football, "India's 1951 Asian Games gold", ["Football at the 1951 Asian Games"]]
+        rahim: [indian_football, "Syed Abdul Rahim", ["Syed Abdul Rahim"]]
+        ball: [fun_facts, "The football itself", ["Ball (association football)"]]
+        hat_trick: [fun_facts, "The hat-trick", ["Hat-trick"]]
+        bicycle_kick: [fun_facts, "The bicycle kick", ["Bicycle kick"]]
+        panenka: [fun_facts, "The Panenka penalty", ["Antonín Panenka"]]
+    prompt: |
+      A football QUIZ channel: news days and evergreen knowledge, always play-along (guess, vote, keep score, comment).
+    extra_checks:
+      - Every number, name and date comes from the story's sources (RSS) or the Wikipedia text; wording is our own.
+      - A transfer that is only reported is called a report ("reportedly", "according to reports"), never a done deal.
+      - "No club crests, league logos, kits, player photos or footage: names, numbers, text, icons and pitch graphics only."
+
+  kids-cartoon:
+    name: Kids Cartoon
+    kind: story
+    engine: "Blender 3D (2D backup per scene)"
+    content: "original AI-written stories, never repeated (story ledger)"
+    made_for_kids: true                # no comment/poll prompts; participation only inside the video
+    videos_per_execute: 2
+    style: {series: "Bibi's Little Mysteries", default_template: STORY_ADVENTURE,
+            templates: [STORY_ADVENTURE, FAMILY_POV, SPLIT_SCREEN]}      # docs/style-guide.md
+    home_sets: [garden, kitchen, park, bedroom, bathroom, beach, farm, rainy_street, bakery, library, classroom]   # >= 3 per video, rotated (engine/variety.py)
+    audience: ages 3-7
+    host: {name: Bibi the Bunny, module: bibi,
+           look: "round white bunny (faint lavender tint), long ears with pink insides, big black eyes, pink cheeks, two big front teeth, blue pajamas with white dots"}
+    friends: "Dot the duckling (duck), Biscuit the puppy (puppy), Hazel the hedgehog (hedgehog), Button the toy robot (toy_robot); grown-up on outings: Mama Bunny (grownup, who mama_bunny)"
+    voice: en-US-AnaNeural
+    rate: "-3%"
+    scenes: 14                         # STORY_ADVENTURE: 12-20, ~3.5-4 s each
+    duration: [45, 60]                 # STORY_ADVENTURE Short: 45-60 s, hard max 60 (review fails outside)
+    music: {style: adventure, volume: 0.06}
+    fade_color: [255, 255, 255]
+    caption_accent: [235, 80, 120]
+    topic_ideas: [the missing red ball, who took the last cookie, the locked toy box, race home before the rain,
+                  the sock that went missing, the mystery pawprints in the garden, the lost picnic hat,
+                  the hide-and-seek teddy, the birthday surprise box, the bubble wand that vanished]
+    prompt: |
+      STORY_ADVENTURE (docs/style-guide.md) in the series "Bibi's Little Mysteries": Bibi solves a tiny, kid-safe
+      mystery with her recurring friends. Mystery/goal in the first 2 seconds (hook_title = that question,
+      e.g. "Where did the red ball go?") -> search round 1 (location 1) -> a surprise (a clue, a surprise friend, a
+      wrong guess; never say "what happens next" aloud) -> search round 2 (location 2) -> a second surprise -> search
+      round 3 (location 3) -> happy, satisfying reveal of the payoff -> one-line lesson + a question to the child,
+      spoken over the payoff picture. Use at least 3 different sets from the home sets and change the camera often
+      (close, medium, full, wide, quick_zoom, push_in). Tight pacing: scene 1 states the mystery in <= 5 words, starting with it (no "Oh!" first; said within 2 s), no holds, short wide shots
+      (<= 3 s, then cut closer). Narration: 1 short sentence per scene, 6-9 words (~105 words in all = ~52 s), present tense, playful sound words ("Pop!",
+      "Tip-toe, tip-toe"). The problem is solved by kindness, cleverness, sharing or asking a grown-up.
+      Occasional variety (only when the topic says so): FAMILY_POV or a kid-safe SPLIT_SCREEN good habit vs bad habit.
+    extra_checks:
+      - The good habit is shown correctly (no unsafe behaviour modelled, e.g. no running with scissors, no swallowing toothpaste).
+      - "Kid-safe suspense only: curiosity, surprise and small problems; no fear, danger, injury, chasing, darkness as a threat, mean or scary faces, crying for more than one scene; a warm, resolved ending."
+
+  kids-education:
+    name: Kids Education
+    kind: story
+    engine: "Blender 3D (2D backup per scene)"
+    content: "original AI-written lessons, never repeated (story ledger)"
+    made_for_kids: true
+    videos_per_execute: 2
+    style: {series: "Hoot's Clue Quest", slot: "16:00", default_template: STORY_ADVENTURE,
+            templates: [STORY_ADVENTURE, ONE_FACT]}                       # docs/style-guide.md (fixed daily slot)
+    home_sets: [classroom, garden, park, kitchen, beach, library, farm, bakery, rainy_street, bedroom]   # >= 3 per video, rotated
+    audience: ages 3-7
+    host: {name: Professor Hoot, module: hoot,
+           look: "round soft-brown owl, cream tummy, big round glasses, small orange beak, tiny green bow tie, stubby wings used like hands"}
+    friends: "Buzzy the bee (bee), Olive the owlet (owlet), Ribby the frog (frog), Momo the turtle (turtle); grown-up on outings: Grandpa Owl (grownup, who grandpa_owl)"
+    voice: en-US-JennyNeural
+    rate: "-6%"
+    scenes: 14                         # STORY_ADVENTURE: 12-20, ~3.5-4 s each
+    duration: [45, 60]                 # STORY_ADVENTURE Short: 45-60 s, hard max 60 (review fails outside)
+    music: {style: adventure, volume: 0.05}
+    fade_color: [255, 255, 255]
+    caption_accent: [40, 140, 230]
+    quiz: {hold: 2.0, countdown: true}   # engine/build.py: 2-3 s thinking pause after the quiz question + 3-2-1 ring
+    topic_ideas: [follow the number 5 to the treasure, the letter S clue hunt, the colour trail to the picnic,
+                  the shape map (circle, square, triangle), count the ducks from 1 to 10, the big box and the small box,
+                  the missing day on the calendar, opposites treasure hunt (up and down), the five senses mystery,
+                  what floats and what sinks at the beach]
+    prompt: |
+      STORY_ADVENTURE (docs/style-guide.md) in the series "Hoot's Clue Quest" where the lesson IS the adventure:
+      Professor Hoot and a friend follow ONE lesson item (a number, letter, colour, shape or fact) as the clue that
+      solves a small mystery ("Follow the number 5 to find the treasure!"). hook_title = the mystery question.
+      Shape: mystery/goal (scene 1) -> 3 search rounds in 3 different sets, each round finds the lesson item again ->
+      2-3 surprises (a clue, a surprise friend, a wrong guess; never say "what happens next") -> 1 "can you guess?" question
+      scene (no "hold": STORY_ADVENTURE allows no pause over 1 s, so there is no countdown; the answer comes in the
+      NEXT scene) -> happy reveal -> one-line lesson + a question to the child. The lesson item is SHOWN and SPOKEN
+      clearly at least 3 times (abc_item with "badge": true for letters/numbers; do not set badge_dx / badge_dz).
+      Tight pacing: scene 1 states the mystery in <= 5 words, starting with it (no "Oh!" first; said within 2 s); short wide shots (<= 3 s, then cut closer).
+      Narration: say the key word, then repeat it ("Five. Five shells!"). 7-10 words per scene (~125 words in all: Hoot speaks fast, ~52 s).
+      On-screen text is allowed ONLY for the item being taught (numbers, letters, color names), big and high-contrast.
+      "lesson_item": the item taught (e.g. "square", "5", "S", "red"). Every time the narration names it, the thing shown
+      IS that item (a square thing for "square": story_item window/tiles/tray/box/cake with "shape": "square", key
+      "shape", book/note "picture", toybox "emblem"); never another shape, letter, number or colour standing in for it
+      (no star friend, star emblem, star topper or sparkles in a square lesson). Each "square ..." the narration names
+      is a DIFFERENT real thing (a square window, square tiles, a square tray), not the same card again.
+      ONE_FACT only when the topic says it is a very short lesson.
+    extra_checks:
+      - Every taught fact/number/spelling is correct and the on-screen item matches the spoken word.
+      - The quiz question is answerable from what was taught and the answer is revealed.
+      - "Kid-safe suspense only: curiosity, surprise and small problems; a warm, resolved ending."
+
+  horror:
+    name: Midnight Tales
+    kind: story
+    style: {series: "Midnight Tales", default_template: QUESTION_HOOK, templates: [QUESTION_HOOK]}   # docs/style-guide.md
+    format: horror                     # engine/build.py horror mode: drone + room tone + SFX, flicker cap, -1 dB peak
+    engine: "Blender 3D (2D backup per scene)"
+    content: "original AI-written horror fiction, never repeated (story ledger)"
+    made_for_kids: false
+    videos_per_execute: 2              # each = 1 landscape story (2-3 min) + 1 vertical teaser Short
+    home_sets: [haunted_hallway, abandoned_house_exterior, forest_path, old_bedroom, elevator, basement]
+    audience: 13+ (not made for kids)
+    host: {name: Sam, module: horror_host,
+           look: "a friendly young person in a dark-teal hoodie and jeans, short dark hair, holding a torch; never scary"}
+    voice: en-US-GuyNeural             # slow, deep narrator (alternative: en-GB-RyanNeural)
+    rate: "-20%"
+    pitch: "-6Hz"
+    scenes: 10                         # 8-12
+    duration: [120, 180]
+    short_duration: [40, 55]
+    music: {style: horror, volume: 0.16}   # procedural drone + room tone, ducked under the voice
+    fade_color: [6, 8, 14]
+    caption_accent: [150, 190, 255]
+    max_flickers_per_s: 3              # safety: never strobe
+    audio_peak_db: -1.0
+    sub_genres: [haunted house, cursed object, urban legend, night shift, forest, elevator, phone call, tech horror]
+    prompt: |
+      ONE original spooky story told by a slow, calm narrator, with Sam as the main character. Suspense, never gore.
+      Shape: cold-open question (scene 1, "Would you open that door?") -> setup -> 2-3 escalating scenes ->
+      mid-story CHOICE (one scene asks "Comment A: run, B: hide", hold 2 s) -> spot-the-clue scene (a clue on screen,
+      "Did you spot it?") -> climax -> twist -> ending question inviting theories ("What do YOU think was in the mirror?").
+      Fear comes from sound, shadows, slow reveals and what is NOT shown. The shadow figure is a faceless silhouette.
+    extra_checks:
+      - Original fiction only; no real crimes, real people, real places or real tragedies told as true.
+      - No gore, blood, self-harm, suicide, abuse; no harm to children or animals shown. 13+ suspense only.
+      - Light flicker at most 3 per second; no strobing.
+
+  nursery-rhymes-songs:
+    retired: true      # 2026-12-02: the factory makes news videos now; make.py refuses retired channels
+    name: Nursery Rhymes & Songs
+    home_sets: [pond]            # Blender sets this channel's stories happen in
+    audience: ages 1-5
+    host: {name: Pip the Duckling, module: pip,
+           look: "small round bright-yellow duckling, orange beak and feet, big black eyes with white shine, a little red sailor cap"}
+    voice: en-US-AnaNeural
+    rate: "-8%"
+    scenes: 8
+    duration: [45, 75]
+    music: {style: bouncy, volume: 0.10}
+    fade_color: [255, 248, 220]
+    caption_accent: [255, 140, 0]
+    topic_ideas: [Twinkle Twinkle Little Star, Row Row Row Your Boat, Baa Baa Black Sheep, Hey Diddle Diddle,
+                  Mary Had a Little Lamb, Pat-a-Cake, Hickory Dickory Dock, "original: Pip's splashy puddle song",
+                  "original: five little ducks counting song", "original: the brushing teeth song"]
+    prompt: |
+      Pip performs a rhyme. Use ONLY a traditional public-domain rhyme (pre-1900 words) or an ORIGINAL rhyme
+      written by you; never modern copyrighted songs (e.g. Baby Shark) or their lyrics. If the topic says "original:",
+      write a new rhyme with a strong, regular beat (AABB rhyme, 6-8 syllables per line) and a repeating chorus.
+      Skip or soften traditional verses that involve harm (falling, knives, sickness).
+      The voice is TTS and speaks rather than sings: write it as a chant, one couplet per scene, chorus repeated
+      at least twice, words in the original order. Put the rhyme's exact words in narration (captions are the lyrics).
+      Visuals: Pip acts out each line (bounce on the beat: use t with the music beat 0.36 s), bright simple sets,
+      and a big repeating motif for the chorus scene so children recognise it.
+    extra_checks:
+      - Lyrics are public domain or original (state which in script.json "source"), and match the captions exactly.
+      - Nothing frightening is acted out even if the traditional words mention it.
+
+  bedtime-stories:
+    retired: true      # 2026-12-02: the factory makes news videos now; make.py refuses retired channels
+    name: Bedtime Stories
+    home_sets: [bedroom]            # Blender sets this channel's stories happen in
+    audience: ages 3-7
+    host: {name: Luna the Sleepy Bear, module: luna,
+           look: "soft cream-coloured bear cub with round ears, sleepy half-closed eyes, rosy cheeks, light-blue nightcap with a yellow star pompom, holding a small star-shaped blanket"}
+    voice: en-GB-SoniaNeural
+    rate: "-14%"
+    scenes: 12
+    duration: [120, 180]
+    music: {style: lullaby, volume: 0.05}
+    fade_color: [20, 26, 60]
+    caption_accent: [255, 214, 120]
+    topic_ideas: [the moon who forgot how to glow, a cloud that wanted to be a pillow, counting sheep who were too excited,
+                  the little boat that rocked to sleep, the firefly lantern parade, the star that fell into the garden,
+                  the sleepy snowman, a picnic on a cloud, the owl who was afraid to say goodnight, the quiet forest]
+    prompt: |
+      Luna tells a calm, cosy original story that winds DOWN. No villains, no peril, no loud surprises, no chase.
+      Arc: gentle setup -> a small soft wonder/problem -> kind help/discovery -> everyone settles -> sleep.
+      Narration: slow, soothing, longer flowing sentences are fine (up to 18 words), soft repetition
+      ("and the stars blinked, slow and sleepy"). The last 2 scenes get quieter: yawns, lights dimming, "Goodnight".
+      Visuals: dusk/night palette (navy, indigo, lavender, warm lamp yellow), very slow motion (drifting clouds,
+      twinkling stars, gentle breathing), no fast flashes. The final scene fades to the dark fade_color.
+    extra_checks:
+      - Pacing is calm: no fast motion or flashing, no sudden loud sounds; brightness drops across the last scenes.
+      - The story ends with sleep/goodnight.
+
+  animal-nature-facts:
+    retired: true      # 2026-12-02: the factory makes news videos now; make.py refuses retired channels
+    name: Animal & Nature Facts
+    home_sets: [beach, garden]            # Blender sets this channel's stories happen in
+    audience: ages 4-8
+    host: {name: Tilly the Explorer Turtle, module: tilly,
+           look: "small green turtle with a rounded teal shell with hexagon pattern, big friendly eyes, beige safari hat, little binoculars around the neck"}
+    voice: en-US-EmmaNeural
+    rate: "-4%"
+    scenes: 9
+    duration: [60, 90]
+    music: {style: nature, volume: 0.05}
+    fade_color: [235, 250, 235]
+    caption_accent: [30, 150, 90]
+    topic_ideas: [elephants, octopuses, bees and flowers, penguins, how a caterpillar becomes a butterfly, giraffes,
+                  why leaves change colour, frogs and tadpoles, owls at night, the water cycle]
+    prompt: |
+      Tilly goes exploring and shares 5-6 TRUE facts about one animal or nature topic, one fact per scene.
+      Shape: intro (Tilly + where we are) -> fact scenes -> "wow" favourite fact -> recap of 3 facts -> goodbye.
+      Use only well-established facts found in standard children's encyclopedias; if you are not sure a fact
+      is true, leave it out. Keep numbers simple and rounded ("about as tall as two grown-ups").
+      List every fact with a short source note in script.json "facts" (e.g. "National Geographic Kids: elephants").
+      Visuals: the animal/plant drawn in the same flat style as Tilly (draw it as a reusable function in scenes.py),
+      shown doing what the fact says. No predation, injury, or sad endings.
+    extra_checks:
+      - Every fact is accurate, age-appropriate, and listed in script.json "facts".
+      - The drawn animal is recognisable and does what the narration says.
