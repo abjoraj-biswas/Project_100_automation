@@ -34,8 +34,10 @@ def build(ctx, spec):
         ball(f"patch{i}", (r, 0.012, r * 0.85), patch, (px, yy - 0.002, pz), ol=0.0)
     for s in (-1, 1):
         ball(f"foot{s}", (0.055, 0.06, 0.035), skin, (s * 0.11, -0.09, 0.035))
-    arm = P["arm"] = C.empty("Prop_TurtleArmPivot", col, (0.14, -0.04, 0.11), parent=root)
-    ball("flipper", (0.075, 0.03, 0.036), skin, (0.065, 0, 0), parent=arm)
+    sd = -1 if spec.get("dx", 0.55) > 0 else 1        # the waving flipper on the side facing the host (stays in frame)
+    P["_sd"] = sd
+    arm = P["arm"] = C.empty("Prop_TurtleArmPivot", col, (0.14 * sd, -0.07, 0.13), parent=root)
+    ball("flipper", (0.075, 0.03, 0.036), skin, (0.065 * sd, 0, 0), parent=arm)
 
     head = P["head"] = C.empty("Prop_TurtleHeadPivot", col, (0, 0.015, 0.37), parent=root)
     ball("neck", (0.045, 0.04, 0.09), skin, (0, 0.01, -0.09), parent=head)
@@ -69,9 +71,9 @@ def animate(P, t, ctx, spec):
     if move == "shy" and spec.get("tuck"):                         # "tuck": true = head fully inside the shell
         hz = 0.16
     P["head"].location = (0, 0.015, hz)
-    P["head"].rotation_euler = (0, D(5 * math.sin(t * 1.8)), 0)
-    lift = (-50 - 22 * math.sin(t * 7.0)) if move == "wave" else (-30 if move == "hop" else 15)
-    P["arm"].rotation_euler = (0, D(lift), 0)
+    P["head"].rotation_euler = (0, D((12 * math.sin(t * 3.5)) if move == "wave" else 5 * math.sin(t * 1.8)), 0)
+    lift = (-105 - 35 * math.sin(t * 7.0)) if move == "wave" else (-30 if move == "hop" else 15)   # flipper high over the shell
+    P["arm"].rotation_euler = (0, D(lift * P.get("_sd", 1)), 0)
     blink = (t % 3.3) > 3.3 - 0.13
     for s in (-1, 1):
         P[f"eye{s}"].scale = (1, 1, 0.15 if blink else 1.0)

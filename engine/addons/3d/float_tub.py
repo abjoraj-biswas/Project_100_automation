@@ -35,12 +35,15 @@ def _item(ctx, P, kind, name):
     elif kind == "apple":
         red, stem, green = m("r", (232, 62, 62)), m("s", (130, 90, 55)), m("g", (100, 190, 80))
         ell("body", (0.082, 0.065, 0.078), red, (0, 0, 0))
-        C.limb(f"{name}_stem", col, (0, 0, 0.07), (0.01, 0, 0.11), 0.008, stem, parent=root)
-        ell("leaf", (0.034, 0.012, 0.017), green, (0.042, 0, 0.098), (0, D(-20), 0))
+        C.limb(f"{name}_stem", col, (0, 0, 0.07), (0.012, 0, 0.125), 0.01, stem, outline=0.003, parent=root)
+        ell("leaf", (0.052, 0.012, 0.027), green, (0.056, 0, 0.108), (0, D(-20), 0))
     elif kind == "leaf":
         green, vein = m("g", (96, 190, 76)), m("v", (210, 240, 150))
         ell("body", (0.115, 0.03, 0.05), green, (0, 0, 0), (0, D(-8), 0))
-        C.limb(f"{name}_vein", col, (-0.14, -0.033, -0.018), (0.07, -0.033, 0.012), 0.005, vein, parent=root)
+        C.limb(f"{name}_vein", col, (-0.1, -0.033, -0.012), (0.07, -0.033, 0.012), 0.005, vein, parent=root)
+        # pointed tip and a stalk, so it reads as a leaf and not a green disc
+        C.cylinder(f"{name}_tip", col, 0.032, 0.07, green, (0.128, 0, 0.018), (0, D(82), 0), r2=0.001, parent=root)
+        C.limb(f"{name}_stalk", col, (-0.1, 0, -0.014), (-0.17, 0, -0.04), 0.009, green, outline=0.003, parent=root)
     elif kind == "rock":
         grey, light = m("g", (140, 138, 150)), m("l", (176, 174, 186))
         ell("body", (0.088, 0.062, 0.06), grey, (0, 0, 0))
@@ -152,5 +155,5 @@ def animate(P, t, ctx, spec):
         root = P[f"Prop_TubWord{i}"]
         k = max(0.0, min(1.0, (t - at) / 0.35))
         s = 1.3 * k * (1 + 0.5 * (1 - k))
-        root.location = (x0 + dx, y0 - 0.04, 0.79 + 0.008 * math.sin(t * 2.0 + i))
+        root.location = (x0 + dx, y0 - 0.04, 0.88 + 0.008 * math.sin(t * 2.0 + i))
         root.scale = (s, s, s)

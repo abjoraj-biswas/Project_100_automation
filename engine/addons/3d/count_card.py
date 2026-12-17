@@ -127,7 +127,8 @@ def build(ctx, spec):
         else:
             P["digit"] = _digit(ctx, f"Prop_Count{tag}Digit", str(n), 0.46, M["blue"], root, (0, 0, 0.2))
         P["_pops"].append(("digit", at))
-    rows = [min(5, n)] + ([n - 5] if n > 5 else [])
+    per = int(spec.get("per_row", 5))
+    rows = [min(per, n - s) for s in range(0, n, per)]
     i = 0
     for row, count in enumerate(rows):
         z = (-0.12 if show else 0.1) - row * 0.145
@@ -137,6 +138,12 @@ def build(ctx, spec):
             _thing(ctx, P, key, spec.get("thing", "apple"), P[key], M)
             P["_pops"].append((key, at + i * step))
             i += 1
+    if spec.get("card"):     # a real white card with a blue rim behind the number and the things
+        w = max(rows[0] * 0.14 + 0.08, 0.42)
+        top, bot = (0.43 if show else 0.2), (-0.12 if show else 0.1) - (len(rows) - 1) * 0.145 - 0.11
+        for key, grow, y, m in (("rim", 0.05, 0.095, M["blue"]), ("card", 0.0, 0.08, M["white"])):
+            P[key] = C.box(f"Prop_Count{tag}{key}", col, (w + grow, 0.012, top - bot + grow), m,
+                           (0, y, (top + bot) / 2), bevel=0.004, outline=0.004, parent=root)
     return P
 
 

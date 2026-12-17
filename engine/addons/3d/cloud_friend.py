@@ -1,5 +1,5 @@
 """Wisp, a little cloud friend (3D stage prop "cloud_friend"). Spec: {"name": "cloud_friend", "dx": 0.55, "dy": -0.1, "z": 0.5, "keys": [[0, 0.0]], "move": "float", "eyes": "awake", "size": 1.0}
-A soft round cloud with a friendly face (~0.45 m wide) at host + (dx, dy) m, centre height z m. keys: [[time_s, pillow], ...] pillow 0 = fluffy cloud, 1 = plump pillow with four corners. move: float | drift_in (floats down from the upper right, arrives by 4 s) | still. eyes: awake | drowsy | asleep. "yawn_at": seconds = one tiny yawn."""
+A soft round cloud with a friendly face (~0.45 m wide) at host + (dx, dy) m, centre height z m. keys: [[time_s, pillow], ...] pillow 0 = fluffy cloud, 1 = plump pillow with four corners. move: float | drift_in (floats down from the upper right, arrives by 4 s) | rise (floats straight up ~0.5 m over 3 s, from "rise_at" s, default 0.5) | still. "drips": true = blue drops fall from its underside (a raining / dripping cloud, three a second). eyes: awake | drowsy | asleep. "yawn_at": seconds = one tiny yawn."""
 import math
 
 KIND = "prop"
@@ -44,6 +44,13 @@ def build(ctx, spec):
         P[f"eye{s}"] = C.ellipsoid(f"Prop_CloudEye{s}", col, (0.017, 0.008, 0.022), ink, (s * 0.048, -0.088, 0.012), parent=root)
         P[f"cheek{s}"] = C.ellipsoid(f"Prop_CloudCheek{s}", col, (0.022, 0.006, 0.013), pink, (s * 0.082, -0.08, -0.025), parent=root)
     P["mouth"] = C.ellipsoid("Prop_CloudMouth", col, (0.018, 0.006, 0.008), ink, (0, -0.088, -0.028), parent=root)
+    if spec.get("drips"):        # drops fall from the underside to the floor (world space: they do not ride the cloud)
+        drop = C.mat("Prop_CloudDrop", (120, 190, 250), 0.1, 0.5, emit=0.35)
+        P["_drops"] = []
+        for i in range(6):
+            d = C.ellipsoid(f"Prop_CloudDrop{i}", col, (0.016, 0.016, 0.026), drop, (x0, y0, z0), outline=0.003)
+            d.visible_shadow = False
+            P["_drops"].append((d, (-0.12, 0.0, 0.12, -0.06, 0.06, 0.0)[i], i / 6.0))
     return P
 
 
@@ -56,11 +63,19 @@ def animate(P, t, ctx, spec):
         away = 1.0 - _ease(t / 4.0)
         x += 0.45 * away
         z += 0.45 * away
+    if move == "rise":
+        z += 0.5 * _ease((t - float(spec.get("rise_at", 0.5))) / 3.0)
     if move != "still":
         x += 0.015 * math.sin(t * 0.7)
         z += 0.022 * math.sin(t * 1.1)
     breathe = 1.0 + 0.02 * math.sin(t * 1.6)
     P["root"].location = (x, P["_y0"], z)
+    for d, dx, ph in P.get("_drops", []):     # each drop: from under the cloud down to the floor in ~0.6 s, then again
+        u = (t * 1.6 + ph) % 1.0
+        top = z - 0.11 * size
+        d.location = (x + dx * size, P["_y0"] - 0.02, top - (top - 0.02) * u * u)
+        sc = 1.0 if u < 0.92 else 0.0
+        d.scale = (sc, sc, sc * (1.0 + 0.6 * u))
     P["root"].scale = (size * breathe, size, size * breathe)
     for i, (a, b) in enumerate(PUFFS):
         cx, cz, rx, rz = [a[j] + (b[j] - a[j]) * k for j in range(4)]

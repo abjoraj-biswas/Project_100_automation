@@ -261,7 +261,7 @@ nearer, `dx` ≤ 0.5, `place: "table"`/`"hand"`); `unscripted character` → nam
 contradicts the narration` → change the prop's shape/picture/contents (never another shape for the lesson item);
 `framing:` → move friends/things nearer the host (`dx` ≤ 0.5) or use a wider shot; `scene vision: ... the action
 'X' is not visible` → put the thing the action is about first in props, beside the host (`dx` 0.4-0.5) so peek /
-reach / point / open_lid aim at it, or pick a bigger action (open_lid, hold_up with a thing in the paw; jump only in a scene that does not `use` a thing: at least half the scenes must keep `uses`, count them after every change); never narrate what the stage cannot show (dripping, floating up/away, growing): say what is on screen;
+reach / point / open_lid aim at it, or pick a bigger action (open_lid, hold_up with a thing in the paw; jump only in a scene that does not `use` a thing: at least half the scenes must keep `uses`, count them after every change); never narrate what the stage cannot show (growing, melting...): say what is on screen; a dripping / raining cloud is `cloud_friend` with `"drips": true`, a cloud friend floating up is its `"move": "rise"`;
 `give` needs the thing in the paw (`place: "hand"`) and the friend beside the host; a friend's action in the
 narration ("Dot waves", "Dot hugs the ball") needs that friend's `move` (or change the words); "follow X" / "lead" needs X moving (its `move`, e.g. trot_in / waddle) ahead of the host; `visible action` → a real action
 with a thing; `ending:` → the last scene shows the payoff; `template phrase` / `narrator says` → reword; `title is` /

@@ -1,7 +1,8 @@
 """Nursery backpack (3D stage prop "backpack"). Spec: {"name": "backpack", "dx": 0.5, "dy": -0.12, "move": "stand", "stand": false}
 A small yellow backpack with a pink pocket and a star, facing the camera. move: stand (on the floor beside the host) |
 hang (lifts from the floor onto the coat peg, 0.8 - 2.4 s) | hung (already on the peg). "stand": true draws the little
-wooden coat stand (always drawn for hang / hung)."""
+wooden coat stand (always drawn for hang / hung). "open": true = the bag has tipped over with its mouth open (for
+things that fell out; use with move stand)."""
 import math
 
 KIND = "prop"
@@ -45,6 +46,15 @@ def build(ctx, spec):
                                 outline=0.004)
         P["peg"] = C.limb("Prop_BackpackPeg", col, (px, y0 + 0.1, PEG_Z), (px, y0 - 0.01, PEG_Z + 0.015), 0.015,
                           wood, outline=0.003)
+    if spec.get("open"):
+        dark = C.mat("Prop_BackpackInside", (96, 62, 48), 0.8, 0.05)
+        P["mouth"] = C.ellipsoid("Prop_BackpackMouth", col, (0.095, 0.02, 0.05), dark, (0, -0.058, 0.2),
+                                 outline=0.004, parent=root)
+        P["flap"] = C.box("Prop_BackpackFlap", col, (0.2, 0.035, 0.09), bag, (0, -0.03, 0.295), bevel=0.015,
+                          outline=0.004, parent=root)
+        for k in ("star", "handle"):
+            P[k].hide_viewport = P[k].hide_render = True
+    P["_open"] = bool(spec.get("open"))
     return P
 
 
@@ -62,5 +72,7 @@ def animate(P, t, ctx, spec):
         z = HUNG_Z * e + 0.1 * math.sin(math.pi * e)
         if t > 2.4:
             tilt = 8 * math.sin((t - 2.4) * 7) * math.exp(-2.0 * (t - 2.4))
+    if P["_open"]:
+        z, tilt = 0.11, -62
     P["root"].location = (x, y, z)
     P["root"].rotation_euler = (0, D(tilt), 0)

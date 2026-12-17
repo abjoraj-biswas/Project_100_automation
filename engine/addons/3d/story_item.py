@@ -13,6 +13,7 @@ place: table (on a little table beside the host, the default) | floor | wall (be
 keys: [[time_s, open]] for things with a lid (cookie_jar, gift_box, box) or a cover (book): 1 = open (0.5 s ease).
 contents (box, gift_box, cookie_jar): cake | key | gift | cookies | crumbs | toys | none (rises out when it opens).
 picture (note, book): frog | star | square | circle | heart | triangle | cake | key | book | paw | none.
+hollow: true = a square box with real walls, tipped to the camera, so an opened box shows its empty inside.
 at: pops in at that second (0 = there from the start). Everything faces the camera."""
 import math
 
@@ -59,6 +60,16 @@ def _picture(C, S, D, col, tag, pic, r, loc, parent):
     if pic in ("square", "circle", "star", "triangle", "heart"):
         rgb = {"square": "blue", "circle": "red", "star": "gold", "triangle": "green", "heart": "pink"}[pic]
         return _flat(C, S, D, col, f"P{tag}", pic, r, 0.008, _m(C, f"Pic{pic}", rgb, 0.5), loc, parent, 0.002)
+    if pic == "five":   # a big written 5 (number lessons)
+        import bpy
+        cu = bpy.data.curves.new(f"Prop_SI_Five{tag}", "FONT")
+        cu.body = "5"; cu.align_x = "CENTER"; cu.align_y = "CENTER"; cu.size = r * 2.3
+        cu.extrude = 0.004; cu.bevel_depth = r * 0.06
+        ob = bpy.data.objects.new(f"Prop_SI_Five{tag}", cu)
+        col.objects.link(ob)
+        cu.materials.append(_m(C, "PicFive", (30, 110, 220), 0.5))
+        ob.parent = parent; ob.location = (x, y - 0.004, z); ob.rotation_euler = (D(90), 0, 0)
+        return [ob]
     if pic == "frog":
         g = _m(C, "PicFrog", "green", 0.5); w = _m(C, "PicWhite", "white", 0.4); k = _m(C, "PicInk", "ink", 0.4)
         out = [C.ellipsoid(f"Prop_SI_FrogHead{tag}", col, (r * 0.95, 0.008, r * 0.62), g, (x, y, z - r * 0.1), outline=0.002, parent=parent)]
@@ -67,22 +78,46 @@ def _picture(C, S, D, col, tag, pic, r, loc, parent):
             out.append(C.ellipsoid(f"Prop_SI_FrogPup{tag}{s}", col, (r * 0.13, 0.01, r * 0.13), k, (x + s * r * 0.45, y - 0.01, z + r * 0.45), parent=parent))
         out.append(C.box(f"Prop_SI_FrogMouth{tag}", col, (r * 0.9, 0.01, r * 0.07), k, (x, y - 0.008, z - r * 0.3), parent=parent))
         return out
+    if pic == "pencil":   # an empty sheet with a pencil lying across it: drawing paper, nothing drawn yet
+        def bar(nm, along, length, m_):
+            c, s_ = math.cos(D(35)), math.sin(D(35))
+            return C.box(f"Prop_SI_Pencil{nm}{tag}", col, (length, 0.01, r * 0.34), m_, (x + along * c, y - 0.004, z + along * s_),
+                         rot=(0, D(-35), 0), outline=0.002, parent=parent)
+        return [bar("Body", 0.0, r * 1.5, _m(C, "PencilBody", "gold", 0.4)),
+                bar("Rubber", -r * 0.9, r * 0.3, _m(C, "PencilRubber", "pink", 0.5)),
+                bar("Wood", r * 0.9, r * 0.3, _m(C, "PencilWood", "wood", 0.6)),
+                bar("Tip", r * 1.13, r * 0.16, _m(C, "PicInk", "ink", 0.4))]
     if pic == "paw":
-        b = _m(C, "PicPaw", "chip", 0.5)
+        b =_m(C, "PicPaw", "chip", 0.5)
         out = [C.ellipsoid(f"Prop_SI_PawPad{tag}", col, (r * 0.45, 0.008, r * 0.38), b, (x, y, z - r * 0.25), parent=parent)]
         for i, a in enumerate((-50, -17, 17, 50)):
             out.append(C.ellipsoid(f"Prop_SI_PawToe{tag}{i}", col, (r * 0.17, 0.008, r * 0.2), b,
                                    (x + r * 0.62 * math.sin(D(a)), y, z + r * 0.35 * math.cos(D(a)) + r * 0.05), parent=parent))
         return out
     if pic == "cake":
-        p = _m(C, "PicCake", "pink", 0.5); c = _m(C, "PicCream", "cream", 0.5); f = _m(C, "PicFlame", "gold", 0.4, emit=0.4)
-        return [C.box(f"Prop_SI_PicCake{tag}", col, (r * 1.5, 0.008, r * 0.8), p, (x, y, z - r * 0.3), parent=parent),
-                C.box(f"Prop_SI_PicIcing{tag}", col, (r * 1.55, 0.01, r * 0.22), c, (x, y - 0.002, z + r * 0.1), parent=parent),
-                C.ellipsoid(f"Prop_SI_PicFlame{tag}", col, (r * 0.12, 0.01, r * 0.2), f, (x, y - 0.003, z + r * 0.55), parent=parent)]
+        # a clear birthday cake: plate, brown sponge, pink top layer with cream drips, three tall candles with flames
+        sp = _m(C, "PicSponge", "cookie", 0.6); p = _m(C, "PicCake", (240, 80, 140), 0.5); c = _m(C, "PicCream", "white", 0.5)
+        f = _m(C, "PicFlame", "orange", 0.4, emit=0.4); cn = _m(C, "PicCandle", "blue", 0.5)
+        out = [C.box(f"Prop_SI_PicPlate{tag}", col, (r * 1.9, 0.008, r * 0.14), cn, (x, y, z - r * 0.82), outline=0.002, parent=parent),
+               C.box(f"Prop_SI_PicCake{tag}", col, (r * 1.6, 0.008, r * 0.55), sp, (x, y - 0.001, z - r * 0.48), outline=0.002, parent=parent),
+               C.box(f"Prop_SI_PicIcing{tag}", col, (r * 1.6, 0.01, r * 0.4), p, (x, y - 0.002, z - r * 0.02), outline=0.002, parent=parent)]
+        for i in range(4):
+            out.append(C.ellipsoid(f"Prop_SI_PicDrip{tag}{i}", col, (r * 0.16, 0.006, r * 0.14), c,
+                                   (x + (i - 1.5) * r * 0.4, y - 0.008, z + r * 0.16), parent=parent))
+        for i in (-1, 0, 1):
+            out.append(C.box(f"Prop_SI_PicWick{tag}{i}", col, (r * 0.14, 0.008, r * 0.45), cn, (x + i * r * 0.48, y - 0.003, z + r * 0.45), outline=0.0015, parent=parent))
+            out.append(C.ellipsoid(f"Prop_SI_PicFlame{tag}{i}", col, (r * 0.13, 0.008, r * 0.2), f, (x + i * r * 0.48, y - 0.004, z + r * 0.85), outline=0.0015, parent=parent))
+        return out
     if pic == "key":
-        gm = _m(C, "PicKey", "gold", 0.4)
-        return [C.box(f"Prop_SI_PicKeyShaft{tag}", col, (r * 1.4, 0.008, r * 0.18), gm, (x + r * 0.2, y, z), parent=parent),
-                C.cylinder(f"Prop_SI_PicKeyHead{tag}", col, r * 0.4, 0.008, gm, (x - r * 0.65, y, z), rot=(D(90), 0, 0), parent=parent)]
+        # ring head, thick shaft and two teeth, centred on the card: a key, never a pin or lollipop
+        gm = _m(C, "PicKey", (225, 150, 20), 0.4)
+        cx, cz = x + 0.035, z + r * 0.1
+        out = [C.torus(f"Prop_SI_PicKeyHead{tag}", col, r * 0.42, r * 0.14, gm, (cx - r * 0.72, y, cz), rot=(D(90), 0, 0), outline=0.002, parent=parent),
+               C.box(f"Prop_SI_PicKeyShaft{tag}", col, (r * 1.4, 0.008, r * 0.26), gm, (cx + r * 0.4, y, cz), outline=0.002, parent=parent)]
+        for i, (tx, h) in enumerate(((0.62, 0.55), (0.98, 0.7))):
+            out.append(C.box(f"Prop_SI_PicKeyTooth{i}{tag}", col, (r * 0.22, 0.008, r * h), gm,
+                             (cx + r * tx, y, cz - r * h / 2), outline=0.002, parent=parent))
+        return out
     if pic == "book":
         # an open book: red cover behind two white pages in a shallow V, a spine line, text lines on the pages
         bm, pm, im = _m(C, "PicBook", "red", 0.5), _m(C, "PicPage", (252, 250, 244), 0.8), _m(C, "PicInk", "ink", 0.5)
@@ -127,8 +162,15 @@ def _contents(C, S, D, col, tag, what, parent, P):
     elif what in ("cookies", "crumbs"):
         ck, chip = _m(C, "InCookie", "cookie", 0.7), _m(C, "InChip", "chip", 0.7)
         if what == "cookies":
-            for i, (x, z, a) in enumerate(((-0.03, 0.06, -20), (0.03, 0.065, 15), (0.0, 0.085, 0))):
-                P[f"in_c{i}"] = C.cylinder(f"Prop_SI_InCookie{tag}{i}", col, 0.035, 0.012, ck, (x, 0, z), rot=(D(80), D(a), 0), outline=0.002, parent=piv)
+            jar = P.get("_item") == "cookie_jar"   # big round chip cookies, resting in the jar's mouth (not floating)
+            r = 0.052 if jar else 0.035
+            spots = (((-0.045, 0.0), (0.045, 0.005), (0.0, 0.04)) if jar else ((-0.03, 0.06), (0.03, 0.065), (0.0, 0.085)))
+            for i, (x, z) in enumerate(spots):
+                y = -0.014 * i
+                P[f"in_c{i}"] = C.cylinder(f"Prop_SI_InCookie{tag}{i}", col, r, 0.012, ck, (x, y, z), rot=(D(90), 0, 0), seg=28, outline=0.003, parent=piv)
+                for j, (a, b) in enumerate(((-0.4, 0.3), (0.35, 0.4), (0.05, -0.1), (-0.25, -0.45), (0.45, -0.3))):
+                    P[f"in_h{i}{j}"] = C.ellipsoid(f"Prop_SI_InCookieChip{tag}{i}{j}", col, (r * 0.14, 0.004, r * 0.14), chip,
+                                                   (x + a * r, y - 0.008, z + b * r), parent=piv)
         else:
             for i in range(7):
                 P[f"in_c{i}"] = C.ellipsoid(f"Prop_SI_InCrumb{tag}{i}", col, (0.009, 0.009, 0.007), ck if i % 2 else chip,
@@ -149,6 +191,8 @@ def build(ctx, spec):
     hx, hy = ctx["host_xy"]
     dx = spec.get("dx", 0.0 if place in ("wall", "hand", "paws") else -0.45)
     dy = spec.get("dy", 0.55 if place == "wall" else -0.1)
+    if place in ("table", "floor") and "reach" in (ctx.get("host_actions") or []):
+        dy = max(float(dy), 0.08)     # reached for: a little behind the host's paw, so the stretched paw is in front of it
     P = {"_place": place, "_item": item}
     root = P["root"] = C.empty(f"Prop_SI_Root{tag}", col, (hx + dx, hy + dy, 0))
     body = P["body"] = C.empty(f"Prop_SI_Body{tag}", col, (0, 0, 0), parent=root)   # item on top of its base
@@ -172,22 +216,38 @@ def build(ctx, spec):
         P["lidtop"] = C.cylinder(f"Prop_SI_JarLid{tag}", col, 0.08, 0.025, lid, (0, -0.07, 0.0), seg=28, outline=0.003, parent=hinge)
         P["knob"] = C.ellipsoid(f"Prop_SI_JarKnob{tag}", col, (0.02, 0.02, 0.018), lid, (0, -0.07, 0.025), outline=0.002, parent=hinge)
         what = spec.get("contents", "cookies")
-        if what == "crumbs":   # a little heap of crumbs on the table in front of the jar: seen from the camera
-            ckm, chm = _m(C, "Crumb", "cookie", 0.7), _m(C, "CrumbChip", "chip", 0.7)
-            for i in range(9):
-                P[f"crumb{i}"] = C.ellipsoid(f"Prop_SI_Crumb{tag}{i}", col, (0.012, 0.012, 0.009), ckm if i % 3 else chm,
-                                             (-0.07 + 0.018 * i, -0.1 - 0.012 * (i % 3), 0.008), parent=body)
+        if what == "crumbs":   # broken cookie pieces heaped in front of the jar: seen from the camera
+            ckm, chm = _m(C, "Crumb", (232, 172, 98), 0.8), _m(C, "CrumbChip", "chip", 0.7)
+            # a big broken half cookie with a jagged edge, leaning against the jar
+            half = [(-0.06, 0.0), (0.045, 0.0), (0.02, 0.022), (0.05, 0.038), (0.012, 0.052), (0.03, 0.078),
+                    (-0.012, 0.085), (-0.045, 0.07), (-0.066, 0.038)]
+            P["half"] = S.prism(f"Prop_SI_HalfCookie{tag}", col, half, 0.018, ckm, loc=(-0.07, -0.105, 0.0), outline=0.003, parent=body)
+            for i, (a, b) in enumerate(((-0.11, 0.035), (-0.08, 0.06), (-0.075, 0.022))):
+                P[f"hchip{i}"] = C.ellipsoid(f"Prop_SI_HalfChip{tag}{i}", col, (0.008, 0.004, 0.008), chm, (a, -0.117, b), parent=body)
+            # many small jagged bits of different sizes, in an uneven heap (never a neat row of balls)
+            bits = ((-0.005, 0.0, 1.0), (0.024, 0.0, 1.35), (0.06, 0.0, 0.8), (0.09, 0.0, 1.15), (0.038, 0.022, 0.9),
+                    (0.072, 0.02, 0.6), (0.012, 0.02, 0.55), (0.118, 0.0, 0.55), (-0.13, 0.0, 0.6), (0.05, 0.038, 0.55))
+            shard = [(-0.022, 0.0), (0.018, 0.0), (0.024, 0.014), (0.004, 0.012), (0.006, 0.03), (-0.016, 0.022)]
+            for i, (x, z, k) in enumerate(bits):
+                flip = -1 if i % 2 else 1
+                pts = [(x_ * k * flip, z_ * k) for x_, z_ in shard]
+                if flip < 0:
+                    pts.reverse()
+                P[f"crumb{i}"] = S.prism(f"Prop_SI_Crumb{tag}{i}", col, pts, 0.016, chm if i in (4, 8) else ckm,
+                                         loc=(x, -0.11 - 0.004 * (i % 3), z), outline=0.002, parent=body)
             what = "none"
         _contents(C, S, D, col, tag, what, body, P); P["inside"].location = (0, 0, 0.16)
     elif item == "note":
         paper = _m(C, "Paper", "paper", 0.8)
         card = P["card"] = C.empty(f"Prop_SI_NoteCard{tag}", col, (0, 0, 0.12 if place != "hand" else 0.0), parent=body)
         P["paper"] = C.box(f"Prop_SI_Note{tag}", col, (0.24, 0.008, 0.18), paper, (0, 0, 0), bevel=0.003, outline=0.003, parent=card)
-        P["fold"] = C.box(f"Prop_SI_NoteFold{tag}", col, (0.24, 0.004, 0.006), _m(C, "Fold", (225, 215, 195), 0.8), (0, -0.006, 0.0), parent=card)
+        plain = spec.get("lines") is False   # drawing only, centred and large: no fold or "writing" (reads as furniture)
+        if pic not in ("five", "cake") and not plain:
+            P["fold"] = C.box(f"Prop_SI_NoteFold{tag}", col, (0.24, 0.004, 0.006), _m(C, "Fold", (225, 215, 195), 0.8), (0, -0.006, 0.0), parent=card)
         # the picture is the point of a note: big and centred-left, the "writing" just two short lines
-        for i, o in enumerate(_picture(C, S, D, col, f"N{tag}", pic, 0.075, (-0.035, -0.008, 0.0), card)):
+        for i, o in enumerate(_picture(C, S, D, col, f"N{tag}", pic, 0.085 if pic == "cake" or plain else 0.075, (0.0 if pic in ("five", "cake") or plain else -0.035, -0.008, 0.0), card)):
             P[f"pic{i}"] = o
-        for i in range(2):
+        for i in range(0 if pic in ("key", "five", "cake") or plain else 2):   # a key drawing fills the note: no "writing" dashes
             P[f"line{i}"] = C.box(f"Prop_SI_NoteLine{tag}{i}", col, (0.05 - 0.015 * i, 0.006, 0.008), _m(C, "Ink", "ink", 0.5),
                                   (0.08, -0.008, 0.025 - 0.045 * i), parent=card)
         if place == "hand":     # held up to the camera: a bigger card reads at phone size
@@ -207,7 +267,7 @@ def build(ctx, spec):
         for s_, nm in ((1, "R"), (-1, "L")):   # pivots lying in each page: local -Y = page normal, +Z = page top
             P[f"pg{nm}"] = C.empty(f"Prop_SI_BookPg{tag}{nm}", col, (s_ * 0.085, 0.0, 0.016), parent=P[f"cv{s_}"])
             P[f"pg{nm}"].rotation_euler = (D(-90), 0, 0)
-        for i, o in enumerate(_picture(C, S, D, col, f"B{tag}", pic, 0.068, (0.0, -0.002, 0.0), P["pgR"])):
+        for i, o in enumerate(_picture(C, S, D, col, f"B{tag}", pic, 0.078 if pic == "cake" else 0.068, (0.0, -0.002, 0.0), P["pgR"])):
             P[f"pic{i}"] = o
         for i in range(3):
             P[f"txt{i}"] = C.box(f"Prop_SI_BookTxt{tag}{i}", col, (0.1, 0.006, 0.008), _m(C, "Ink", "ink", 0.5),
@@ -236,8 +296,9 @@ def build(ctx, spec):
         top = spec.get("topper", "candles")
         if top == "candles":
             fl = _m(C, "Flame", "gold", 0.4, emit=1.2)
-            for i, x in enumerate((-0.05, 0.0, 0.05)):
-                P[f"candle{i}"] = C.cylinder(f"Prop_SI_Candle{tag}{i}", col, 0.009, 0.06, _m(C, f"Candle{i}", ("blue", "mint", "lilac")[i], 0.5),
+            count = int(spec.get("candles", 3))
+            for i, x in enumerate([(j - (count - 1) / 2) * (0.05 if count <= 3 else 0.042) for j in range(count)]):
+                P[f"candle{i}"] = C.cylinder(f"Prop_SI_Candle{tag}{i}", col, 0.009, 0.06, _m(C, f"Candle{i}", ("blue", "mint", "lilac")[i % 3], 0.5),
                                              (x, 0, 0.15), outline=0.002, parent=body)
                 P[f"flame{i}"] = C.ellipsoid(f"Prop_SI_Flame{tag}{i}", col, (0.011, 0.011, 0.02), fl, (x, 0, 0.195), parent=body)
         elif top in ("star", "heart", "square", "circle", "triangle"):
@@ -248,6 +309,15 @@ def build(ctx, spec):
         w, h = 0.24, 0.18
         if shape in ("round", "circle"):
             P["box"] = C.cylinder(f"Prop_SI_Box{tag}", col, w / 2, h, wall, (0, 0, h / 2), seg=32, outline=0.004, parent=body)
+        elif spec.get("hollow"):   # open-topped: the camera sees an (empty) inside, not a solid block
+            floor, shade = _m(C, "BoxFloor", (150, 90, 50), 0.9), _m(C, "BoxInner", (190, 115, 55), 0.9)
+            P["box"] = C.box(f"Prop_SI_Box{tag}", col, (w, w, 0.02), floor, (0, 0, 0.01), outline=0.004, parent=body)
+            for i, (sx, sy, x, y, m_) in enumerate(((w, 0.018, 0, -w / 2, wall), (w, 0.018, 0, w / 2, shade),
+                                                    (0.018, w, -w / 2, 0, wall), (0.018, w, w / 2, 0, wall))):
+                P[f"side{i}"] = C.box(f"Prop_SI_BoxSide{tag}{i}", col, (sx, sy, h * 0.75), m_, (x, y, h * 0.375), outline=0.004, parent=body)
+            h = h * 0.75
+            body.rotation_euler = (D(32), 0, 0)   # tipped towards the camera
+            body.location = (0, 0, base_z + 0.07)
         else:
             P["box"] = C.box(f"Prop_SI_Box{tag}", col, (w, w, h), wall, (0, 0, h / 2), bevel=0.008, outline=0.004, parent=body)
         hinge = P["lid"] = C.empty(f"Prop_SI_BoxLidPivot{tag}", col, (0, w / 2, h), parent=body)
@@ -313,14 +383,47 @@ def build(ctx, spec):
     else:
         raise ValueError(f"story_item: unknown item '{item}'")
 
+    if item == "cookie_jar" and spec.get("lid_in_paw"):   # the lid comes off in the host's raised right paw
+        bpy = ctx["bpy"]; sc = bpy.context.scene
+        sc.frame_set(max(1, ctx["n"] // 2)); bpy.context.view_layer.update()
+        hand = ctx["hand"]("R"); hw = hand.matrix_world.copy()
+        wpos = hw.translation + ctx["Vector"]((0.04, -0.07, 0.08))
+        held = P["held"] = C.empty(f"Prop_SI_HeldLid{tag}", col, tuple(wpos))
+        held.parent = hand; held.matrix_parent_inverse = hw.inverted()
+        held.rotation_euler = (D(50), D(-18), 0)      # top and knob towards the camera: reads as the jar's lid
+        lm = _m(C, "JarLid", "lilac", 0.5)
+        P["held_top"] = C.cylinder(f"Prop_SI_HeldLidTop{tag}", col, 0.095, 0.03, lm, (0, 0, 0), seg=28, outline=0.004, parent=held)
+        P["held_knob"] = C.ellipsoid(f"Prop_SI_HeldLidKnob{tag}", col, (0.025, 0.025, 0.022), lm, (0, 0, 0.03), outline=0.003, parent=held)
+
+    if item in ("gift_box", "box") and spec.get("lid_in_paw"):   # lifted lid in the host's raised right paw
+        bpy = ctx["bpy"]; sc = bpy.context.scene
+        sc.frame_set(max(1, ctx["n"] // 2)); bpy.context.view_layer.update()
+        hand = ctx["hand"]("R"); hw = hand.matrix_world.copy()
+        wpos = hw.translation + ctx["Vector"]((0.07, -0.07, 0.09))
+        held = P["held"] = C.empty(f"Prop_SI_HeldLid{tag}", col, tuple(wpos))
+        held.parent = hand; held.matrix_parent_inverse = hw.inverted()
+        held.rotation_euler = (D(40), D(20), 0)      # top towards the camera, tipped: reads as a lid
+        lm = _m(C, "Box", spec.get("color", "lilac" if item == "gift_box" else "orange"), 0.6)
+        P["held_top"] = C.box(f"Prop_SI_HeldLidTop{tag}", col, (0.25, 0.25, 0.05), lm, (0, 0, 0), bevel=0.008, outline=0.004, parent=held)
+        if item == "gift_box":
+            rib = _m(C, "Ribbon", spec.get("ribbon", "red"), 0.45)
+            P["held_r1"] = C.box(f"Prop_SI_HeldRib1{tag}", col, (0.045, 0.256, 0.056), rib, (0, 0, 0), parent=held)
+            P["held_r2"] = C.box(f"Prop_SI_HeldRib2{tag}", col, (0.256, 0.045, 0.056), rib, (0, 0, 0), parent=held)
+            for s_ in (-1, 1):
+                P[f"held_bow{s_}"] = C.ellipsoid(f"Prop_SI_HeldBow{tag}{s_}", col, (0.05, 0.03, 0.03), rib, (s_ * 0.04, 0, 0.045), rot=(0, D(s_ * 25), 0), outline=0.003, parent=held)
+
     if place in ("hand", "paws"):   # follow the host's paw(s): parent to the hand / the host root at the paws
         bpy = ctx["bpy"]; sc = bpy.context.scene
         sc.frame_set(max(1, ctx["n"] // 2)); bpy.context.view_layer.update()
         if place == "hand":
             hand = ctx["hand"]("R"); hw = hand.matrix_world.copy()
-            off = {"key": (0.0, -0.05, 0.05), "note": (0.0, -0.06, 0.06)}.get(item, (0.0, -0.05, 0.03))
-            wpos = hw.translation + ctx["Vector"](off)
-            root.parent = hand; root.matrix_parent_inverse = hw.inverted()
+            off = {"key": (0.0, -0.05, 0.05), "note": (0.0, 0.03, 0.075)}.get(item, (0.0, -0.05, 0.03))
+            wpos = hw.translation + ctx["Vector"](off) + ctx["Vector"]((float(spec.get("shift", 0.0)), -float(spec.get("front", 0.0)), float(spec.get("lift", 0.0))))   # shift / lift / front: off the face, paw shown
+            if spec.get("give_to"):   # handed over: not parented, animate() moves it from the paw to the friend
+                g = spec["give_to"]
+                P["_give"] = (hx + g["dx"], hy + g["dy"], g["z"])
+            else:
+                root.parent = hand; root.matrix_parent_inverse = hw.inverted()
         else:
             host = ctx["rig"]["Bibi"]; hw = host.matrix_world.copy()
             wpos = ctx["hands_mid"] + ctx["Vector"]((0, -0.08, -0.02 if item == "tray" else 0.0))
@@ -372,6 +475,11 @@ def animate(P, t, ctx, spec):
         lean = 40 * _ease(min(1.0, t / 1.0)) * (1 - q)          # undo the host's forward lean: pages keep facing the camera
         P["root"].rotation_euler = (D(LEAN_SIGN * lean), 0, 0)
     P["root"].scale = (pop, pop, pop)
+    if "_give" in P:
+        g = spec["give_to"]
+        q = _ease((t - g.get("at", 0.7)) / g.get("dur", 1.0))
+        P["root"].location = tuple(a + (b - a) * q for a, b in zip(P["_loc"], P["_give"]))
+        P["root"].scale = (pop * (1 - 0.25 * q),) * 3
     item = P["_item"]
     o = _open_at(spec.get("keys"), t)
     if item == "cookie_jar":
@@ -379,8 +487,16 @@ def animate(P, t, ctx, spec):
         # "still closed" from the front
         P["lid"].location = (0.17 * o, 0.07, 0.185 + (0.1 - 0.185) * o + 0.1 * math.sin(math.pi * min(o, 1.0)))
         P["lid"].rotation_euler = (0, D(-62 * o), 0)
+        if "held" in P:     # on the jar for a moment, then in the raised paw
+            off_jar = t >= 0.25
+            P["lid"].scale = (0.001,) * 3 if off_jar else (1, 1, 1)
+            P["held"].scale = (1, 1, 1) if off_jar else (0.001,) * 3
     elif "lid" in P:
         P["lid"].rotation_euler = (D(-105 * o), 0, 0)    # hinged at the back: swings up and away
+        if "held" in P:     # on the box for a moment, then in the raised paw
+            off_box = t >= 0.45
+            P["lid"].scale = (0.001,) * 3 if off_box else (1, 1, 1)   # the gift bows hang from the hinge: hidden with it
+            P["held"].scale = (1, 1, 1) if off_box else (0.001,) * 3
     if "inside" in P:
         s = _ease((o - 0.3) / 0.7)
         P["inside"].scale = (s, s, s)

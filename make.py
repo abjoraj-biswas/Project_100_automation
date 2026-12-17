@@ -108,6 +108,7 @@ def run_claude(cmd, run_log, phase):
     t0 = time.time()
     result = {}
     last = {"t": time.time(), "result": False}
+    raw = []
     w = lambda tag, text: write_log(run_log, f"{phase}:{tag}", text)
     p = subprocess.Popen(cmd, cwd=ROOT, env=child_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
 
@@ -128,7 +129,7 @@ def run_claude(cmd, run_log, phase):
         try:
             ev = json.loads(line)
         except ValueError:
-            w("out", line.rstrip()); continue
+            w("out", line.rstrip()); raw.append(line.rstrip()); continue
         kind = ev.get("type")
         if kind == "system" and ev.get("subtype") == "init":
             w("init", f"model={ev.get('model')} session={ev.get('session_id')}")
@@ -162,6 +163,8 @@ def run_claude(cmd, run_log, phase):
     if rc and last["result"]:
         rc = 0  # stopped by the watchdog after its final answer: not a failure
     w("exit", f"code={rc} minutes={(time.time() - t0) / 60:.1f}")
+    if raw:
+        result = dict(result, _raw="\n".join(raw[-6:]))
     return rc, result, time.time() - t0
 
 
@@ -175,9 +178,19 @@ def claude_phase(phase, prompt, max_turns, model, run_log, video_dir, costs):
     log("make", f"{phase.lower()}-start", video=video_dir, model=model, max_turns=max_turns, prompt_chars=len(prompt))
     cmd = ["claude", "-p", prompt, "--model", model, "--max-turns", str(max_turns),
            "--allowedTools", *ALLOWED_TOOLS, "--disallowedTools", *DENIED_TOOLS, *CLAUDE_FLAGS]
-    rc, result, secs = run_claude(cmd, run_log, phase)
-    cost = float(result.get("total_cost_usd") or 0.0)
-    costs.append((phase, cost))
+    from engine import usage_limit
+    while True:
+        rc, result, secs = run_claude(cmd, run_log, phase)
+        usage_limit.count(phase, secs)
+        cost = float(result.get("total_cost_usd") or 0.0)
+        costs.append((phase, cost))
+        txt = (result.get("result") or "") + "\n" + (result.get("_raw") or "")
+        # a usage / rate limit is never a finished phase: wait for the reset, then run the SAME phase again
+        if (result.get("is_error") or rc or len(txt) < 600) and usage_limit.hit(txt):
+            write_log(run_log, phase, f"usage limit: {txt.strip()[-200:]} -> waiting, then this phase runs again")
+            usage_limit.wait(txt.strip(), phase, log=lambda m: print(m, flush=True))
+            continue
+        break
     log("make", f"{phase.lower()}-done", video=video_dir, model=model, exit=rc, outcome=result.get("subtype"),
         turns=result.get("num_turns"), cost_usd=round(cost, 4), minutes=round(secs / 60, 1))
     return rc, result
@@ -276,7 +289,7 @@ def build(video_dir, run_log, label, module="engine.build", extra=()):
         if "ctranslate2" in line or not line:
             continue
         write_log(run_log, f"BUILD:{label}", line); tail = (tail + [line])[-60:]
-        if line.startswith(("[blender]", "{", "[build]", "[gfx]", "[edit]", "[premiere]", '{"ffmpeg')):
+        if line.startswith(("[blender]", "{", "[build]", "[gfx]", "[edit]", "[premiere]", '{"ffmpeg', "[usage-limit]")):
             print(f"[build] {_short(line, 160)}", flush=True)
     rc = p.wait()
     rv = os.path.join(ROOT, video_dir, "review", "auto_review.json")
@@ -360,6 +373,8 @@ def not_for_claude(video_dir, issues, renderer):
 def stop_crashed(video_dir, error, kind, issues, costs, t_start, model):
     """A crash Claude can't fix, so no FIX call: status.json ok=false with the error, log 'end', exit 1."""
     st = {"ok": False, "error": error, "issues": issues}
+    if kind == "usage_limit":
+        st["state"] = "waiting_usage_limit"      # the frame cache is kept: rerun to resume from the cached frames
     try:
         os.makedirs(os.path.join(ROOT, video_dir), exist_ok=True)  # (the folder may be what went missing)
         json.dump(st, open(os.path.join(ROOT, video_dir, "status.json"), "w"))
@@ -831,6 +846,13 @@ def finish_execution(a, c, exec_dir, n, made, results, stop, t0):
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
     log("make", "execute-end", **row)
     report = news_logs.write_daily_report(a.date)
+    if not getattr(a, "keep_cache", False):
+        try:
+            from engine import cache_clean
+            FREED["bytes"] += cache_clean.sweep_auto()
+        except Exception as e:
+            print(f"[cache] sweep skipped: {type(e).__name__}: {e}", flush=True)
+    print(f"[cache] frame-cache cleanup freed {FREED['bytes'] / 1e9:.2f} GB in this run", flush=True)
     print(f"[exec] {a.channel}: {made}/{n} videos made in {len(results)} run(s), {ver} verified ({ready} in "
           f"{exec_dir}/ready/{a.channel}), {needs} need review, ${cost:.2f}, {row['minutes']} min; stop: {stop}", flush=True)
     print(json.dumps(dict(channel=a.channel, ok=not all_crashed and made >= n, requested=n, videos_made=made, verified=ver,
@@ -1174,6 +1196,7 @@ def run_all(cfg, a, active):
             cmd = [sys.executable, os.path.join(ROOT, "make.py"), ch, "--videos", str(want[ch]), "--date", a.date,
                    "--model", a.model, "--editor", a.editor, "--renderer", a.renderer, "--exec-dir", exec_dir]
             cmd += ["--simulate"] if a.simulate else (["--dry-run"] if a.dry_run else [])
+            cmd += ["--keep-cache"] if a.keep_cache else []
             print(f"\n[all] ===== {ch}: {want[ch]} video(s) =====", flush=True)
             log("make", "all-channel-start", channel=ch, videos=want[ch], exec_dir=exec_dir, simulate=a.simulate)
             last = None
@@ -1254,7 +1277,14 @@ def main():
     ap.add_argument("--videos", type=int, default=None,
                     help="NEW videos to make in this execution (default channels.yaml videos_per_execute)")
     ap.add_argument("--exec-dir", default=None, help=argparse.SUPPRESS)   # set by --all: the shared exec folder
+    ap.add_argument("--keep-cache", action="store_true",
+                    help="keep every video's .work/blender frame cache (debugging); default: deleted once a video is ready")
+    ap.add_argument("--clean-cache", action="store_true",
+                    help="list the frame caches in output/ that the cleanup rules allow deleting, then delete after a yes")
+    ap.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)  # --clean-cache without the question
     a = ap.parse_args()
+    if a.clean_cache:
+        return clean_cache_command(a.yes)
     NEWS_CHANNELS.update(k for k, c in chans.items() if c.get("kind") == "news")
     active = {k: c for k, c in chans.items() if not c.get("retired")}
     if a.install_premiere or a.check_premiere:
@@ -1290,6 +1320,32 @@ def main():
 
 
 # ---------------------------------------------------------------- story channels (kids, horror)
+FREED = {"bytes": 0}   # frame-cache bytes deleted in this run (engine/cache_clean.py)
+
+
+def clean_cache_command(yes=False):
+    """python3 make.py --clean-cache: the same rules as the automatic cleanup, for the videos already in output/."""
+    from engine import cache_clean
+    rows = cache_clean.candidates()
+    dele = [r for r in rows if r[1]]
+    for vd, ok, why, size in rows:
+        print(f"  {'DELETE' if ok else 'keep  '} {size / 1e9:6.2f} GB  {os.path.relpath(vd, ROOT)}/.work/blender  ({why})")
+    tot = sum(r[3] for r in dele)
+    print(f"\n{len(dele)} frame cache(s) to delete, {tot / 1e9:.2f} GB in total; {len(rows) - len(dele)} kept.")
+    if not dele:
+        return
+    if not yes:
+        try:
+            ans = input("Delete them? Type yes: ").strip().lower()
+        except EOFError:
+            ans = ""
+        if ans != "yes":
+            print("Nothing deleted."); return
+    freed = sum(cache_clean.clean(vd, why) for vd, ok, why, size in dele)
+    log("make", "clean-cache", videos=[os.path.relpath(r[0], ROOT) for r in dele], freed_bytes=freed)
+    print(f"Deleted {len(dele)} frame cache(s): {freed / 1e9:.2f} GB freed.")
+
+
 STORY = None     # while a story execution runs: {"results": [...]} (make_video records each video there)
 
 
@@ -1433,6 +1489,7 @@ def make_video(cfg, a, c, lock, teaser=False):
     t_start, costs, visual = time.time(), [], []
     total_cost = lambda: round(sum(x for _, x in costs), 4)
     vd = os.path.join(ROOT, video_dir)
+    os.environ["MAKE_VIDEO_DIR"] = vd          # engine checks (haiku.py) mark waiting_usage_limit + count calls here
 
     def summary(ok, n_made, error=None, **more):
         row = dict(date=a.date, channel=a.channel, kind="story", run=os.path.basename(video_dir), video=video_dir,
@@ -1594,6 +1651,26 @@ def make_video(cfg, a, c, lock, teaser=False):
         news_logs.append_videos_csv(news_logs.story_rows(video_dir, os.path.basename(video_dir), total_cost()))
     except Exception as e:
         log_error("videos.csv", f"{type(e).__name__}: {e}", "row(s) not written", video=video_dir)
+    try:                     # status.json: Claude calls + time of this video, cache policy; then the frame-cache cleanup
+        from engine import usage_limit, cache_clean
+        sp = os.path.join(vd, "status.json")
+        stj = json.load(open(sp))
+        calls = usage_limit.totals(vd)
+        stj.update(state="done", claude_calls=calls.get("calls", 0), claude_calls_by_kind=calls.get("by_kind", {}),
+                   claude_seconds=calls.get("seconds", 0.0), usage_limit_waits=calls.get("limit_waits", 0),
+                   usage_limit_wait_minutes=calls.get("waited_minutes", 0.0),
+                   minutes=round((time.time() - t_start) / 60, 1), cache_policy="auto", keep_cache=bool(a.keep_cache))
+        json.dump(stj, open(sp, "w"), indent=1, ensure_ascii=False)
+        if a.keep_cache:
+            print("[cache] --keep-cache: frame cache kept", flush=True)
+        else:
+            freed, why = cache_clean.after_video(vd)
+            FREED["bytes"] += freed
+            print(f"[cache] {'deleted .work/blender: ' + f'{freed / 1e9:.2f} GB freed' if freed else 'frame cache kept'}"
+                  f" ({why})", flush=True)
+            log("make", "cache-cleanup", video=video_dir, freed_bytes=freed, reason=why)
+    except Exception as e:
+        log_error("cache cleanup", f"{type(e).__name__}: {e}", "frame cache kept", video=video_dir)
     print(f"[make] status: {json.dumps(st)}\n[make] videos: {n_made} in {video_dir} ({sorted_})\n"
           f"[make] cost:   ${total_cost()} ({', '.join(f'{k} ${v:.3f}' for k, v in costs)})", flush=True)
     STORY["results"].append(dict(ok=bool(st.get("ok")), made=n_made, verified=n_ver, needs=n_made - n_ver,

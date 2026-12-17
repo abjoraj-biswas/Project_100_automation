@@ -59,7 +59,7 @@ def script_text(s):
         props = []
         for p in st.get("props", []):
             p = {"name": p} if isinstance(p, str) else p
-            props.append(" ".join([p.get("name", "")] + [f"{k}={p[k]}" for k in ("who", "item", "shape", "picture", "contents",
+            props.append(" ".join([p.get("name", "")] + [f"{k}={p[k]}" for k in ("who", "item", "toy", "thing", "n", "kind", "shape", "picture", "contents",
                                                                                    "emblem", "topper", "place", "move") if p.get(k)]))
         out.append(f"[scene {sc.get('id')}] narration: {sc.get('narration', '')}\n  visual: {sc.get('visual', '')}"
                    + (f"\n  3D: set {st.get('set')}, host action {[a.get('action') if isinstance(a, dict) else a for a in acts]}, "

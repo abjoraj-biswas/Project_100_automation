@@ -89,6 +89,10 @@ def scene_requirements(script, sc, cast=None):
             look = f"a picture of a {q} (on a note or in a book)"
         elif q:
             look = f"{look}; it must clearly be {('a ' + q) if q in CAT.SHAPES else q}"
+        props_ = [pr if isinstance(pr, dict) else {"name": pr} for pr in (sc.get("stage") or {}).get("props") or []]
+        spec_ = props_[t["index"]] if t and isinstance(t.get("index"), int) and t["index"] < len(props_) else {}
+        if key != "story_item" and spec_.get("item") and str(spec_.get("item")) not in look:
+            look = f"{look}, drawn here as a {spec_['item']}"      # an add-on in another form (week_calendar item paper)
         out.append(dict(what=str(req), kind="item", label=t["label"] if t else key, look=look,
                         after=t.get("after") if t else None))
     # + whatever the narration itself names (so a missing "shows" entry is still looked for)
@@ -96,8 +100,11 @@ def scene_requirements(script, sc, cast=None):
     have_c = {r["label"] for r in out if r["kind"] != "item"} | {r["what"] for r in out}
     have_i = {r["what"].partition(":")[0] for r in out if r["kind"] == "item"}
     nar = _unquoted(sc.get("narration", "")) if "_unquoted" in globals() else sc.get("narration", "")
+    staged_keys = {t["key"] for t in things}
     for h in CAT.scan(nar, cast):
-        key = sorted(h["keys"])[0]
+        if h["kind"] == "item" and h["keys"] & have_i:
+            continue                     # "cookies" is already shown by the tray / jar listed in shows
+        key = sorted(h["keys"] & staged_keys or h["keys"])[0]
         if h["kind"] == "char" and key != "host" and key not in have_c and names.get(key) not in have_c:
             out.append(dict(what=names.get(key, h["word"]), kind="character", label=key, look=looks.get(key, h["word"])))
             have_c.add(key)
@@ -241,10 +248,6 @@ def action_check(script):
                 set(acts) - {"idle", "nod", "walk", "hop", "tiptoe", "run", "think", "look_far", "look_around", "listen"}:
             issues.append(f"scene {sid}: the grown-up holds the host's paw, but '{', '.join(acts)}' needs the host's paws "
                           f"(she lets go in 3D): use hold_paw only with walk/hop/tiptoe/idle, else her move \"idle\" or \"wave\"")
-        if "reach" in acts and str(script.get("character") or script.get("host") or "").lower().startswith("hoot") and \
-                any(pr.get("name") == "story_item" and (pr.get("place") or "table") == "table" for pr in props):
-            issues.append(f"scene {sid}: Hoot's short wings do not read reaching for a thing on a table: use pick_up "
-                          f"(the thing \"place\": \"paws\") or hold_up (\"place\": \"hand\") or open_lid / peek / point")
         things = CAT.staged(sc.get("stage"))
         # a friend's action in the narration ("Button dances", "Dot waves") needs that friend moving on screen
         fv = re.search(r"\b([A-Z][a-z]+)\s+(dances|dance|waves|hops|jumps|claps|spins|flaps|wiggles)\b", _unquoted(sc.get("narration")))
@@ -331,10 +334,55 @@ def metadata_check(script, video_dir=None):
     return issues
 
 
+# what the narration says the HOST does -> the host action(s) that show it (any one of them)
+HOST_VERBS = [
+    (r"\bopens?\b|\bopening\b|lifts? (up )?the lid|lifts? the lid|takes? the lid off", {"open_lid"}),
+    (r"\bpicks? up\b|\bpicking up\b", {"pick_up"}),
+    (r"\breads?\b(?! (the )?(clue|sign)s? aloud)|\breading\b", {"read"}),
+    (r"\bpeeks?\b|\bpeeking\b|looks? (inside|into)\b", {"peek"}),
+    (r"\bjumps?\b|\bjumping\b", {"jump"}),
+    (r"\btiptoes?\b|\btip-?toe", {"tiptoe"}),
+    (r"\bgives?\b|\bhands? (it|the|her|his)\b", {"give"}),
+    (r"\bdances?\b|\bdancing\b", {"dance"}),
+    (r"\bhops?\b|\bhopping\b", {"hop", "jump"}),
+    (r"\bwalks?\b|\bwalking\b", {"walk", "hop", "tiptoe"}),
+    (r"\bholds? up\b|\bshows?\b", {"hold_up", "point", "give"}),
+]
+
+
+def verb_check(script):
+    """'Bibi opens the box' needs open_lid on that scene's stage (the review's independent check reads it the same
+    way): every verb the narration gives the host (by name, or 'she/he' after it) is one of the host's actions."""
+    issues = []
+    cast = CAT.script_cast(script)
+    names = [n for n, k in cast.items() if k == "host"] or [script.get("character") or "Bibi"]
+    first = {n.split()[-1] for n in names} | {n.split()[0] for n in names}
+    subj = "|".join(re.escape(n) for n in sorted(first | {"she", "he"}, key=len, reverse=True))
+    for sc in script.get("scenes") or []:
+        if not sc.get("stage"):
+            continue
+        acts = set(_host_actions(sc))
+        nar = _unquoted(sc.get("narration", ""))
+        # the clause right after the host's name (up to the next . ! ? , or "and <Name>")
+        for m in re.finditer(rf"\b(?:{subj})\b((?:\s+(?:and|then|quickly|slowly|gently|softly|carefully|happily))*\s+[^.!?,;]{{0,40}})",
+                             nar, re.I):
+            clause = m.group(1)
+            if re.search(r"\b(help|let|lets|watch|see|can you|will you)\s*$", nar[:m.start()], re.I):
+                continue          # "Can you help Hoot read?" asks the child: not something the host does on screen
+            for pat, need in HOST_VERBS:
+                v = re.match(rf"\s*(?:(?:and|then|quickly|slowly|gently|softly|carefully|happily)\s+)*(?:{pat})", clause, re.I)
+                if v and not (need & acts):
+                    issues.append(f"scene {sc.get('id')}: the narration says the host '{v.group(0).strip()}' but the host "
+                                  f"action is {', '.join(sorted(acts))}: use {' / '.join(sorted(need))} (or change the words)")
+                    break
+    return issues
+
+
 def all_checks(script, video_dir=None):
     """-> (issues, facts) for a kids STORY_ADVENTURE script (used before the build and by the review)."""
     si, rep = show_check(script)
     ai, af = action_check(script)
+    ai = ai + verb_check(script)
     ti = text_check(script)
     mi = metadata_check(script, video_dir)
     return si + ai + ti + mi, dict(show=rep, action=af, show_issues=si, action_issues=ai, text_issues=ti, metadata_issues=mi)

@@ -12,8 +12,57 @@ import math
 KIND = "prop"
 NO_SHADOW = False
 
-COLS = {"orange": (255, 168, 128), "sand": (238, 214, 156), "green": (150, 210, 160), "pink": (250, 170, 200)}
-ANG = [195 + 150 * k / 7 for k in range(8)]
+COLS = {"orange": (255, 168, 128), "sand": (222, 176, 104), "green": (150, 210, 160), "pink": (250, 170, 200)}
+ANG = [168, 196, 228, 256, 284, 312, 344, 372]
+
+
+def _bez(a, b, c, d, u):
+    v = 1 - u
+    return tuple(v ** 3 * a[i] + 3 * v * v * u * b[i] + 3 * v * u * u * c[i] + u ** 3 * d[i] for i in range(3))
+
+
+def _tentacle(ctx, name, m, parent, curl, long):
+    """One smooth tapered arm (a single mesh): out from the body, down to the floor, the tip curling up."""
+    C, col, bpy = ctx["C"], ctx["coll"], ctx["bpy"]
+    ob = C.ellipsoid(name, col, (1, 1, 1), m, (0, 0, 0), outline=0.004, parent=parent)   # keeps material + outline
+    pts = ((0, 0, 0), (long * 0.55, 0, -0.085), (long * 1.25, curl * 0.02, -0.08), (long * 0.95, curl * 0.07, 0.005))
+    n, seg = 22, 14
+    path = [_bez(*pts, i / n) for i in range(n + 1)]
+    verts, faces = [], []
+    for i, q in enumerate(path):
+        a, b = path[max(i - 1, 0)], path[min(i + 1, n)]
+        tx, ty, tz = (b[j] - a[j] for j in range(3))
+        ln = math.sqrt(tx * tx + ty * ty + tz * tz)
+        tx, ty, tz = tx / ln, ty / ln, tz / ln
+        sl = math.hypot(tx, ty) or 1.0
+        s1 = (-ty / sl, tx / sl, 0.0)
+        s2 = (ty * s1[2] - tz * s1[1], tz * s1[0] - tx * s1[2], tx * s1[1] - ty * s1[0])
+        rad = 0.048 - 0.031 * i / n
+        for k in range(seg):
+            w = 2 * math.pi * k / seg
+            verts.append(tuple(q[j] + rad * (math.cos(w) * s1[j] + math.sin(w) * s2[j]) for j in range(3)))
+    for i in range(n):
+        for k in range(seg):
+            a0, a1 = i * seg + k, i * seg + (k + 1) % seg
+            faces.append((a0, a1, a1 + seg, a0 + seg))
+    faces.append(tuple(reversed(range(seg))))
+    # rounded tip
+    q, p0 = path[-1], path[-2]
+    d = [q[j] - p0[j] for j in range(3)]
+    ln = math.sqrt(sum(v * v for v in d))
+    verts.append(tuple(q[j] + 0.017 * d[j] / ln for j in range(3)))
+    for k in range(seg):
+        faces.append((n * seg + k, n * seg + (k + 1) % seg, len(verts) - 1))
+    me = bpy.data.meshes.new(name + "_Tube")
+    me.from_pydata(verts, [], faces)
+    for mat in ob.data.materials:
+        me.materials.append(mat)
+    for poly in me.polygons:
+        poly.use_smooth = True
+    me.update()
+    ob.data = me
+    ob.scale = (1, 1, 1)
+    return ob
 
 
 def build(ctx, spec):
@@ -30,7 +79,8 @@ def build(ctx, spec):
     for nm in names:
         m = C.mat("Prop_Octo_" + nm, COLS.get(nm, COLS["orange"]), 0.55, 0.15)
         r = P[f"{nm}_root"] = C.empty(f"Prop_Octo_{nm}_Root", col, (x0, y0, 0))
-        P[f"{nm}_head"] = C.ellipsoid(f"Prop_Octo_{nm}_Head", col, (0.14, 0.12, 0.16), m, (0, 0, 0.29), outline=0.004, parent=r)
+        P[f"{nm}_head"] = C.ellipsoid(f"Prop_Octo_{nm}_Head", col, (0.145, 0.125, 0.18), m, (0, 0, 0.27), outline=0.004, parent=r)
+        P[f"{nm}_skirt"] = C.ellipsoid(f"Prop_Octo_{nm}_Skirt", col, (0.15, 0.115, 0.07), m, (0, 0, 0.115), outline=0.004, parent=r)
         for sd, side in ((-1, "L"), (1, "R")):
             P[f"{nm}_eyew{side}"] = C.ellipsoid(f"Prop_Octo_{nm}_EyeW{side}", col, (0.04, 0.02, 0.05), eyew,
                                                 (sd * 0.06, -0.118, 0.3), outline=0.003, parent=r)
@@ -41,14 +91,10 @@ def build(ctx, spec):
         P[f"{nm}_mouth"] = C.ellipsoid(f"Prop_Octo_{nm}_Mouth", col, (0.03, 0.008, 0.012), eyed, (0, -0.12, 0.235), parent=r)
         for k in range(8):
             a = ANG[k]
-            piv = P[f"{nm}_a{k}"] = C.empty(f"Prop_Octo_{nm}_Arm{k}", col,
-                                            (0.09 * math.cos(D(a)), 0.09 * math.sin(D(a)), 0.07), parent=r)
-            piv.rotation_euler = (0, D(-6), D(a))
-            C.limb(f"Prop_Octo_{nm}_A{k}s1", col, (0, 0, 0), (0.11, 0, 0), 0.034, m, outline=0.003, parent=piv)
-            j1 = P[f"{nm}_a{k}j1"] = C.empty(f"Prop_Octo_{nm}_A{k}J1", col, (0.11, 0, 0), parent=piv)
-            C.limb(f"Prop_Octo_{nm}_A{k}s2", col, (0, 0, 0), (0.1, 0, 0), 0.027, m, outline=0.003, parent=j1)
-            j2 = P[f"{nm}_a{k}j2"] = C.empty(f"Prop_Octo_{nm}_A{k}J2", col, (0.1, 0, 0), parent=j1)
-            C.limb(f"Prop_Octo_{nm}_A{k}s3", col, (0, 0, 0), (0.085, 0, 0), 0.02, m, outline=0.003, parent=j2)
+            base = (0.1 * math.cos(D(a)), 0.07 * math.sin(D(a)), 0.095)
+            piv = P[f"{nm}_a{k}"] = C.empty(f"Prop_Octo_{nm}_Arm{k}", col, base, parent=r)
+            piv.rotation_euler = (0, 0, D(a))
+            _tentacle(ctx, f"Prop_Octo_{nm}_A{k}", m, piv, curl=1 if k < 4 else -1, long=0.25 if k in (0, 1, 6, 7) else 0.2)
     n_h = int(spec.get("hearts", 0))
     P["_nh"] = n_h
     if n_h:
@@ -105,15 +151,14 @@ def animate(P, t, ctx, spec):
             P[f"{nm}_eyew{side}"].scale = (1, 1, 0.15 if blink else 1.0)
             P[f"{nm}_eyep{side}"].scale = (1, 1, 0.15 if blink else 1.0)
         for k in range(8):
-            lift = 12 + 8 * math.sin(t * 2.0 + k)
+            lift = 4 + 4 * math.sin(t * 2.0 + k)
             if move == "wave" and k >= 6:
-                lift += 40 + 30 * math.sin(t * 6 + k)
+                lift += 35 + 20 * math.sin(t * 6 + k)
             if move == "dance":
-                lift += 20 * math.sin(t * 4 + k * 0.8)
+                lift += 12 + 12 * math.sin(t * 4 + k * 0.8)
             if cf is not None:
                 lift += 70 * _pulse(t, cf + k * step)
-            P[f"{nm}_a{k}j1"].rotation_euler = (0, D(-lift), D(8 * math.sin(t * 1.6 + k)))
-            P[f"{nm}_a{k}j2"].rotation_euler = (0, D(-lift * 0.8), 0)
+            P[f"{nm}_a{k}"].rotation_euler = (0, D(-lift * 0.7), D(ANG[k] + 5 * math.sin(t * 1.6 + k)))
     n_h = P["_nh"]
     ha = spec.get("hearts_at", 1.0)
     for i in range(n_h):

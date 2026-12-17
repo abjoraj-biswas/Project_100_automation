@@ -157,6 +157,7 @@ UMB = arm(62, 30, 18)  # right paw holding an umbrella handle in front of the sh
 
 
 WALK_SIDE = 1
+ROOM = {1: 9.0, -1: 9.0}   # m of free floor on each side of the host (key_bibi): tiptoe stops short of the thing
 HOST_ACTIONS = []   # the host's stage action(s): a paw-holding grown-up lets go when they need the arms
 HAS_UMBRELLA = False  # hop keeps the umbrella arm only when an umbrella is on stage
 HOST_PATH = []   # per frame: the host's (dx, dy) from its start spot (walk travel / "to"); a paw-holding grown-up follows it
@@ -168,7 +169,8 @@ def action_pose(name, t):
     """-> dict(armL, armR, head=(rx,ry,rz) deg, bob=m, ear=deg wiggle)."""
     s = math.sin; w = 2 * math.pi
     p = dict(armL=dict(REST), armR=dict(REST), head=(0, 0, 3 * s(w * 0.4 * t)), bob=0.006 * s(w * 0.7 * t), ear=4 * s(w * 0.8 * t),
-             legL=0.0, legR=0.0, lean=0.0, tilt=0.0, turn=0.0, travel=0.0, side=ACTION_SIDE)
+             legL=0.0, legR=0.0, lean=0.0, tilt=0.0, turn=0.0, travel=0.0, side=ACTION_SIDE,
+             room=ROOM.get(ACTION_SIDE, 9.0))
     # body keys (deg / m): lean = forward towards the camera, tilt = sideways (+ = screen right), turn = yaw (+ = face
     # screen right), travel = sideways step (m); side = +1/-1: where the thing the host uses stands (from the stage)
     sd = ACTION_SIDE; near = "armR" if sd > 0 else "armL"; far = "armL" if sd > 0 else "armR"   # armR is on screen right
@@ -208,8 +210,9 @@ def action_pose(name, t):
         p["head"] = (9 * s(w * 1.5 * t), 0, 0)
     elif name == "point":   # the arm on the thing's side points out at it (sideways: a forward arm hides itself)
         k = min(1.0, t / 0.35); e = k * k * (3 - 2 * k)
-        p[near] = arm(20 * e, 8 + 92 * e + 3 * s(w * 1.2 * t), -6 * e); p[far] = arm(6, 4, 0)
+        p[near] = arm(20 * e, 8 + 84 * e + 3 * s(w * 1.2 * t), -6 * e); p[far] = arm(6, 4, 0)
         p["tilt"] = 4 * sd * e; p["turn"] = 14 * sd * e
+        p["travel"] = -0.14 * sd * e * max(0.0, min(1.0, (0.75 - p.get("room", 9.0)) / 0.3))   # a step back from a near thing: air between paw and it
         p["head"] = (2, 0, 10 * sd * e)
     elif name == "think":
         p["armR"] = arm(115, 0, 45); p["head"] = (0, 8, 10 * s(w * 0.3 * t))
@@ -352,6 +355,7 @@ def key_bibi(B, spot, stage, n, fps):
             sgn = 1 if dxv > 0 else -1   # a grown-up is wide: keep 0.2 m more distance
             room[sgn] = min(room[sgn], abs(dxv) - (0.2 if pr.get("name") == "grownup" else 0.0))
     WALK_SIDE = 1 if room[1] >= room[-1] else -1
+    ROOM.clear(); ROOM.update(room)
     hp = next((float(pr.get("dx", 0.5) or 0.5) for pr in stage.get("props", [])
                if isinstance(pr, dict) and pr.get("move") == "hold_paw"), None)
     if hp is not None and room[-1 if hp > 0 else 1] >= 0.55:

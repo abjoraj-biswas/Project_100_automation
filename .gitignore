@@ -21,6 +21,8 @@ output/
 **/review/
 **/status.json
 **/preview.png
+**/preview.jpg
+**/claude_calls.json
 **/preview_*.png
 assets/blender/previews/
 /news/
@@ -66,3 +68,6 @@ node_modules/
 .DS_Store
 *.blend1
 *.blend@
+
+# ---- local Claude Code settings
+.claude/settings.local.json

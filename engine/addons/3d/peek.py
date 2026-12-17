@@ -10,9 +10,9 @@ def pose(t, p, arm):
     sd = p.get("side", 1)
     k = min(1.0, t / 0.45); e = k * k * (3 - 2 * k)
     # body stays upright-ish and turns towards the thing (a sideways head over it hides it from the camera)
-    p["tilt"] = 5 * sd * e; p["lean"] = 8 * e; p["turn"] = 34 * sd * e
+    p["tilt"] = 24 * sd * e; p["lean"] = 14 * e; p["turn"] = 34 * sd * e
     near, far = ("armR", "armL") if sd > 0 else ("armL", "armR")
     p[near] = arm(30 + 25 * e, 30 + 15 * e, 0); p[far] = arm(4 + 30 * e, 10, 24 * e)   # near paw out to the thing's edge
-    p["head"] = (22 * e, 0, (12 * sd + 5 * math.sin(w * 0.4 * t)) * e)
+    p["head"] = (30 * e, 0, (12 * sd + 5 * math.sin(w * 0.4 * t)) * e)
     p["bob"] = -0.02 * e
     return p
