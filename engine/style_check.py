@@ -636,7 +636,18 @@ def scene_vision_check(video_dir, script):
                   f"\nFrames: {', '.join(labels)} (a 'close' frame may crop others at the edge on purpose). "
                   f"List every MUST item in 'required' with visible true/false, then answer with the JSON.")
         # same frames + same question as an earlier round (a fix round that did not touch this scene) -> same answer
-        key = hashlib.sha1(open(img, "rb").read() + (SCENE_VISION_SYSTEM + prompt + SCENE_VISION_MODEL).encode()).hexdigest()
+        # keyed by what makes the picture, not the pixels: when an earlier scene changes length this one moves by a
+        # fraction of a frame and the re-encoded pixels differ, though the scene itself is the same
+        folder = rfold.get(str(sid))
+        if folder:
+            rel = lambda x: round((x - s["start"]) * 24)
+            on_screen = [o for o in ov.get("captions", []) + ov.get("bubbles", []) + ([ov["hook"]] if ov.get("hook") else [])
+                         if o.get("end", 0) > s["start"] and o.get("start", 0) < s["start"] + s["dur"]]
+            text = [(o.get("text"), rel(o.get("start", 0)), rel(o.get("end", 0))) for o in on_screen]
+            basis = json.dumps([folder, [rel(t) for t in times], text, labels]).encode()
+        else:
+            basis = open(img, "rb").read()
+        key = hashlib.sha1(basis + (SCENE_VISION_SYSTEM + prompt + SCENE_VISION_MODEL).encode()).hexdigest()
         hit = vcache.get(key)
         if hit:
             data, cost, err = hit, 0.0, None
@@ -655,6 +666,13 @@ def scene_vision_check(video_dir, script):
     except (OSError, ValueError):
         vcache = {}
     vlock = threading.Lock()
+    def _j(name):
+        try:
+            return json.load(open(os.path.join(video_dir, ".work", name)))
+        except (OSError, ValueError):
+            return {}
+    rfold = _j("render_report.json").get("folders") or {}
+    ov = _j("overlays.json")
     with ThreadPoolExecutor(int(os.environ.get("VISION_JOBS", "4"))) as ex:
         results = dict(ex.map(one, [sc for sc in script.get("scenes", []) if sc.get("stage") or True]))
     json.dump(vcache, open(vpath, "w"))

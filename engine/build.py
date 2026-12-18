@@ -43,6 +43,7 @@ LEAD, TAIL, END_TAIL = 0.45, 0.65, 1.4
 # STORY_ADVENTURE pacing (docs/style-guide.md): 45-60 s, no silence over 1 s anywhere, a new shot every 2-4 s
 SA_LEAD, SA_TAIL, SA_END_TAIL, SA_MAX_HOLD = 0.12, 0.33, 1.0, 0.35
 SCENE1_MIN = 2.5      # s: STORY_ADVENTURE scene 1 lasts at least this long so its action reads
+S1_SAID_BY, S1_GAP_MAX = 1.92, 0.7   # s: scene 1's words end by then (review: 2 s); designed silence after them
 
 
 def pacing(script):
@@ -864,7 +865,9 @@ def render_sources(video_dir, script, segs, renderer):
             src = dict(pool.map(one, zip(segs, script["scenes"])))
     how = lambda v: "blender" if v[0] == "blender" else ("2d" if renderer != "blender" else f"2d-fallback: {v[1]}")
     json.dump({"renderer": renderer, **({"samples": BLENDER_SAMPLES} if renderer == "blender" else {}),
-               "scenes": {str(k): how(v) for k, v in src.items()}},
+               "scenes": {str(k): how(v) for k, v in src.items()},
+               # the frame folder each scene used (content-hashed): the scene vision check reuses answers by it
+               "folders": {str(k): os.path.basename(v[1]) for k, v in src.items() if v[0] == "blender"}},
               open(os.path.join(video_dir, ".work", "render_report.json"), "w"), indent=1)
     return src
 
@@ -989,9 +992,15 @@ def voice_and_captions(video_dir, script):
     for k, sc in enumerate(script["scenes"]):
         a = read_wav(clips[sc["id"]]); last = k == len(script["scenes"]) - 1
         dur = lead_ + len(a) / SR + (end_tail_ if last else tail_) + sc.get("hold", 0.0)
+        lead_k = lead_
         if k == 0 and not last and (script.get("template") or "").upper() == "STORY_ADVENTURE" and dur < SCENE1_MIN:
-            dur += min(SCENE1_MIN - dur, max(0.0, 0.95 - tail_ - lead_))   # its action reads; no pause over 1 s
-        segs.append(dict(id=sc["id"], start=t0, dur=dur, vstart=t0 + lead_, vend=t0 + lead_ + len(a) / SR, _a=a))
+            # scene 1 lasts ~2.5 s so its action reads, without breaking the other two rules: the first words wait a
+            # little (the mystery is still said by S1_SAID_BY s) and the gap to scene 2 stays under 1 s as MEASURED
+            # (word endings read as quiet, so the designed gap keeps S1_GAP_MAX)
+            more_lead = max(0.0, min(SCENE1_MIN - dur, S1_SAID_BY - lead_ - len(a) / SR, 0.5))
+            lead_k += more_lead; dur += more_lead
+            dur += max(0.0, min(SCENE1_MIN - dur, S1_GAP_MAX - tail_ - lead_))
+        segs.append(dict(id=sc["id"], start=t0, dur=dur, vstart=t0 + lead_k, vend=t0 + lead_k + len(a) / SR, _a=a))
         t0 += dur
     total = t0; n = int(round(total * SR))
     voice = np.zeros(n, np.float32)
