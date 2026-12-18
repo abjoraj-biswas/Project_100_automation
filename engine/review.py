@@ -312,6 +312,12 @@ def status(video_dir, visual_issues):
           "frame_vision": sty.get("frame_vision"), "scene_vision": sty.get("scene_vision"),
           "loudness": (sty.get("loudness") or None), "framing": (sty.get("framing") or {}).get("ran"),
           "resolution": (sty.get("vertical") or {}).get("size") if isinstance(sty.get("vertical"), dict) else None}
+    pp = os.path.join(video_dir, ".work", "precheck.json")
+    if os.path.exists(pp):      # staging precheck (engine/build.py): what Blender fixed before rendering
+        try:
+            st["staging_precheck"] = json.load(open(pp))
+        except (OSError, ValueError):
+            pass
     json.dump(st, open(os.path.join(video_dir, "status.json"), "w"), indent=1, ensure_ascii=False)
     log("review", "status", video=video_dir, ok=not issues, issues=issues, format=st["format"], series=st["series"],
         scene_count=st["scene_count"], style_checks=checks)

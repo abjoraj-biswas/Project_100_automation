@@ -123,6 +123,20 @@ Rules:
 - Every scene has a visible action (walk, reach, open, point, jump, find...); in at least half of them the host
   handles a thing.
 - One third-person narrator (characters speak only in "quotes" or a bubble).
+- **Natural narration**: say a character's name at most about once every 3 lines and use he / she / they in between
+  (the picture already shows who it is: "Grandpa Owl smiles. He points at the box."), and never start more than 2
+  lines in a row the same way ("Hoot... Hoot... Hoot..." or "Look!... Look!... Look!...").
+- **Letters and sounds** (kids-education letter lessons): every example word truly starts with the lesson letter AND
+  its sound: hard C as /k/ is cat, cake, cookie, carrot, cup; never a soft-C word (circle, city, cereal) or a word
+  that only contains the letter. The sound is said the same way every time ("C says kuh"), and the letter itself is
+  on screen, whole and the right way round (abc_item letter), in every scene that names it.
+- **Only what the engine can stage**: engine/API.md "What the engine can stage" lists the actions, the things that
+  can lie on the floor or a table, the things that are only ever held (a carrot or a toothbrush is always in the paw:
+  never a trail of carrots on the floor), the things that open, the floating cards and the characters' moves. A scene
+  that asks for anything else goes back to REWRITE before any render, and so does a scene the staging precheck
+  (Blender, before the render) cannot fix.
+- **Readable actions**: reach, point, pick_up, open_lid, read and give hold their key pose >= 0.5 s (measured in the
+  staging precheck): start the action early in the scene and do not schedule the next action within 0.5 s of it.
 - **Framing (9:16)**: main characters fully inside the frame (no cut by the side edges except a deliberate close-up),
   heads never cropped at the top, every shot shows the subject of its narration, no eyes-only close-ups; captions and
   bubbles never cover a face.
@@ -222,7 +236,10 @@ A video **fails** when:
   a picture that contradicts the words (star vs square), a subject cut by the frame edge or a head cropped
   (`.work/framing.json`, measured in Blender), a caption/bubble over a face, a caption chunk of 1 or > 6 words, a
   scene without a visible action (or fewer than half with a thing used), a template phrase or first-person narrator,
-  an ending that fades instead of holding the payoff, a title over 50 characters, a tag copying the title or off-topic;
+  an ending that fades instead of holding the payoff, a title over 50 characters, a tag copying the title or off-topic,
+  a name said in more than 1 of 3 lines or 3 lines in a row with the same opener, a letter-lesson example word that
+  does not start with the lesson letter and sound, a scene the engine cannot stage (capability list or staging
+  precheck), an action pose held < 0.5 s;
 - any channel: loudness not -14 ± 1 LUFS integrated or true peak above -1 dBTP.
 
 status.json then records `length_s`, `resolution`, `format`, `series`, `scene_count`, `mystery_type` (and `locations`, `shots`,

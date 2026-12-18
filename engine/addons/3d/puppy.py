@@ -46,7 +46,14 @@ def animate(P, t, ctx, spec):
     wag, tilt = 18 * math.sin(w * 1.5 * t), 5 * math.sin(w * 0.4 * t)
     if move == "trot_in":
         k = min(1.0, t / 2.4); e = k * k * (3 - 2 * k)
-        x -= 0.8 * (1 - e)
+        hx0 = ctx["host_xy"][0]; walk = ctx["host_offset"](1e9)[0]
+        if abs(walk) > 0.1:      # the host walks: the puppy trots the same way and stays ahead (it leads, never behind)
+            d = 1 if walk > 0 else -1
+            x -= d * 0.8 * (1 - e)
+            hx = hx0 + ctx["host_offset"](t)[0]
+            x = max(x, hx + 0.42) if d > 0 else min(x, hx - 0.42)
+        else:                    # comes in from its own outer side (never through the host)
+            x += (1 if x >= hx0 else -1) * 0.8 * (1 - e)
         if k < 1:
             z = 0.05 * abs(math.sin(w * 1.8 * t))
         wag = 28 * math.sin(w * 2.5 * t)

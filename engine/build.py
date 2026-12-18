@@ -5,7 +5,7 @@
 
 Outputs in <video_dir>: final.mp4, captions.srt, review/ (preview.png, frames.png, auto_review.json), .work/ (cache).
 """
-import argparse, asyncio, difflib, glob, hashlib, importlib.util, inspect, json, math, os, re, subprocess, sys, unicodedata, wave
+import argparse, asyncio, copy, difflib, glob, hashlib, importlib.util, inspect, json, math, os, re, subprocess, sys, unicodedata, wave
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -796,7 +796,7 @@ def _addons_used(stage):
     return [files[n] for n in sorted(seen)]
 
 
-def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0):
+def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0, precheck_only=False):
     """Render one scene's `stage` block with headless Blender into .work/blender/ (cached by content).
     Returns the frame folder; raises on any failure so the caller can fall back to 2D."""
     st = sc.get("stage")
@@ -828,18 +828,78 @@ def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0):
     if os.path.exists(os.path.join(out, "done.json")):
         return out
     os.makedirs(out, exist_ok=True)
-    sj = os.path.join(out, "scene.json"); json.dump(data, open(sj, "w"), indent=1)
+    sj = os.path.join(out, "scene.json")
     n = len(frames) if frames else int(round(dur * FPS))
     cmd = [BLENDER_BIN, "-b", "--factory-startup", set_file, "-P", BLENDER_PY, "--", "--scene", sj, "--out", out]
-    try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=90 + 4 * n)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise RuntimeError(f"blender did not run: {e}")
-    open(os.path.join(out, "blender.log"), "w").write(r.stdout + r.stderr)
-    if r.returncode != 0 or not os.path.exists(os.path.join(out, "done.json")):
+    # staging precheck (Shorts): Blender measures, before rendering, that every required character is >= 70 % visible,
+    # every required thing in frame and uncovered and the acting paw in frame and in reach; on a failure it stops with a
+    # staging fix, which is applied here and the scene runs again (max PRECHECK_ROUNDS). The cache key stays the
+    # script's own staging, so the next build reuses the fixed render. precheck_log.json keeps every round.
+    stage, rounds, logs = copy.deepcopy(data["stage"]), [], []
+    pp = os.path.join(out, "precheck.json")
+    sp_ = os.path.join(out, "staged.json")        # the staging pass (--staging) already found a stage that passes
+    if not precheck_only and os.path.exists(sp_):
+        try:
+            sd = json.load(open(sp_))
+            if sd.get("passed"):
+                stage = sd["stage"]; rounds = list(sd.get("rounds") or [])
+        except (OSError, ValueError):
+            pass
+    for rnd in range(PRECHECK_ROUNDS + 1):
+        if os.path.exists(pp):
+            os.remove(pp)
+        json.dump(dict(data, stage=stage, precheck_round=rnd, **({"precheck_only": True} if precheck_only else {})),
+                  open(sj, "w"), indent=1)
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=90 + 4 * n)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise RuntimeError(f"blender did not run: {e}")
+        logs.append(r.stdout + r.stderr)
+        open(os.path.join(out, "blender.log"), "w").write("\n\n===== next round =====\n\n".join(logs))
+        pre = json.load(open(pp)) if os.path.exists(pp) else None
+        if pre:
+            rounds.append(dict(round=rnd, ok=pre.get("ok"), problems=pre.get("problems"), fix=pre.get("fix"),
+                               checks=pre.get("checks")))
+        done = r.returncode == 0 and (os.path.exists(os.path.join(out, "done.json")) or
+                                      (precheck_only and "STAGING_OK" in r.stdout))
+        if rounds:
+            json.dump(dict(scene=sc["id"], rounds=rounds, passed=bool(done), fixed=bool(done) and len(rounds) > 1,
+                           stage=stage if stage != data["stage"] else None),
+                      open(os.path.join(out, "precheck_log.json"), "w"), indent=1)
+        if done and precheck_only:
+            json.dump(dict(passed=True, stage=stage, rounds=rounds), open(sp_, "w"), indent=1)
+        if done:
+            if len(rounds) > 1:
+                print(f"[precheck] scene {sc['id']}: staging fixed before the render ({'; '.join(rounds[0]['problems'])[:160]})", flush=True)
+            return out
+        same = lambda r_: [re.sub(r"\d+", "#", x) for x in (r_.get("problems") or [])]
+        stuck = len(rounds) >= 3 and same(rounds[-1]) == same(rounds[-2]) == same(rounds[-3])   # moving did not help
+        if r.returncode == 0 and pre and not pre.get("ok") and pre.get("fix") and rnd < PRECHECK_ROUNDS and not stuck:
+            stage = apply_staging_fix(stage, pre["fix"])
+            continue
         why = [l for l in (r.stdout + r.stderr).splitlines() if "BLENDER_RENDER_FAILED" in l or "Error" in l]
-        raise RuntimeError((why[-1] if why else f"exit {r.returncode}")[:200])
-    return out
+        raise RuntimeError((why[-1] if why else f"exit {r.returncode}")[:300])
+    raise RuntimeError("staging precheck: no fix found")
+
+
+PRECHECK_ROUNDS = 3
+
+
+def apply_staging_fix(stage, fix):
+    """Blender's staging fix -> a new stage: {"props": {index: [dx, dy]}, "camera": [shots], "host_to": [x, y]}."""
+    st = copy.deepcopy(stage)
+    for k, v in (fix.get("props") or {}).items():
+        i = int(k)
+        if 0 <= i < len(st.get("props", [])) and isinstance(st["props"][i], dict):
+            st["props"][i] = dict(st["props"][i], dx=v[0], dy=v[1])
+    if fix.get("camera"):
+        st["camera"] = fix["camera"]
+    if fix.get("hide"):          # set pieces between the camera and the stage (stage "hide": name prefixes)
+        st["hide"] = list(dict.fromkeys(list(st.get("hide") or []) + list(fix["hide"])))
+    if fix.get("host_to"):
+        hk = "host" if "host" in st or "bibi" not in st else "bibi"
+        st[hk] = dict(st.get(hk) or {}, to=fix["host_to"])
+    return st
 
 
 def render_sources(video_dir, script, segs, renderer):
@@ -863,6 +923,20 @@ def render_sources(video_dir, script, segs, renderer):
                 return s["id"], ("2d", f"blender failed: {e}")
         with ThreadPoolExecutor(max_workers=int(os.environ.get("BLENDER_JOBS", "2"))) as pool:
             src = dict(pool.map(one, zip(segs, script["scenes"])))
+    pre = {}   # staging precheck per scene (the frame folder's precheck_log.json; a cached render keeps its own)
+    for k, v in src.items():
+        if v[0] == "blender" and os.path.exists(os.path.join(v[1], "precheck_log.json")):
+            lg = json.load(open(os.path.join(v[1], "precheck_log.json")))
+            pre[str(k)] = dict(passed=lg.get("passed"), fixed=lg.get("fixed"), rounds=len(lg.get("rounds") or []),
+                               problems=(lg.get("rounds") or [{}])[0].get("problems") or [],
+                               fixes=[r_.get("fix") for r_ in lg.get("rounds") or [] if r_.get("fix")])
+        elif v[0] == "2d" and "staging precheck" in str(v[1]):
+            pre[str(k)] = dict(passed=False, fixed=False, problems=[str(v[1])[:300]])
+    if pre:
+        json.dump(dict(scenes=pre, checked=len(pre), fixed_before_render=sum(1 for x in pre.values() if x.get("fixed")),
+                       passed_first_time=sum(1 for x in pre.values() if x.get("passed") and not x.get("fixed")),
+                       failed=sorted((int(k) for k, x in pre.items() if not x.get("passed")))),
+                  open(os.path.join(video_dir, ".work", "precheck.json"), "w"), indent=1)
     how = lambda v: "blender" if v[0] == "blender" else ("2d" if renderer != "blender" else f"2d-fallback: {v[1]}")
     json.dump({"renderer": renderer, **({"samples": BLENDER_SAMPLES} if renderer == "blender" else {}),
                "scenes": {str(k): how(v) for k, v in src.items()},
@@ -1190,8 +1264,38 @@ def build_teaser(video_dir, script, mod, src, main_segs):
     print(json.dumps({"teaser": out, "seconds": round(total, 2), "scenes": len(segs)}))
 
 
+def staging(video_dir, script):
+    """--staging: stage every scene in Blender and run the staging precheck (with its automatic fixes), render nothing.
+    Prints {"staging": {"checked", "fixed", "failed": {id: [problems]}}} (make.py sends failed scenes to REWRITE)."""
+    configure(script)
+    LESSON_ITEM["v"] = str(script.get("lesson_item") or "").strip().lower() or None
+    segs, total, wav_mix, cues = voice_and_captions(video_dir, script)
+    from concurrent.futures import ThreadPoolExecutor
+    hook = (script.get("hook_title") or "").strip()
+
+    def one(pair):
+        s, sc = pair
+        try:
+            d = blender_frames(video_dir, sc, s["dur"], host=host_of(script),
+                               hook_s=max(0.0, (HOOK_SECONDS - s["start"]) if hook else 0.0), precheck_only=True)
+            lg = json.load(open(os.path.join(d, "precheck_log.json"))) if os.path.exists(os.path.join(d, "precheck_log.json")) else {}
+            return s["id"], None, bool(lg.get("fixed"))
+        except Exception as e:
+            msg = str(e)
+            probs = msg.split("staging precheck failed: ", 1)[1].split("; ") if "staging precheck failed: " in msg else [msg[:200]]
+            print(f"[precheck] scene {s['id']}: cannot be staged: {'; '.join(probs)[:200]}", flush=True)
+            return s["id"], probs, False
+    with ThreadPoolExecutor(max_workers=int(os.environ.get("BLENDER_JOBS", "2"))) as pool:
+        res = list(pool.map(one, [(s, sc) for s, sc in zip(segs, script["scenes"]) if sc.get("stage")]))
+    out = dict(checked=len(res), fixed=sum(1 for _, p, f in res if f), failed={str(i): p for i, p, _ in res if p})
+    json.dump(out, open(os.path.join(video_dir, ".work", "staging.json"), "w"), indent=1)
+    print(json.dumps({"staging": out}), flush=True)
+    return out
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("video_dir"); ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--staging", action="store_true", help="stage + precheck every scene in Blender, render nothing")
     ap.add_argument("--renderer", choices=["2d", "blender"], default=None,
                     help="default: script.json 'renderer', else 2d")
     a = ap.parse_args(); vd = os.path.abspath(a.video_dir)
@@ -1203,7 +1307,9 @@ if __name__ == "__main__":
         renderer = a.renderer or script.get("renderer", "2d")
         render_info = dict(renderer=renderer, **({"samples": BLENDER_SAMPLES} if renderer == "blender" else {}))
         log(step, "start", video=vd, **render_info, title=script.get("title"), scenes=len(script.get("scenes", [])))
-        if a.preview:
+        if a.staging:
+            staging(vd, script)
+        elif a.preview:
             preview(vd, script, mod, renderer)
         else:
             build(vd, script, mod, renderer)

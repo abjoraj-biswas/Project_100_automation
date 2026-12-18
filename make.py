@@ -303,6 +303,27 @@ def build(video_dir, run_log, label, module="engine.build", extra=()):
     return issues, crash
 
 
+def staging_pass(video_dir, run_log):
+    """Kids Shorts in 3D: `python3 -m engine.build <dir> --staging` stages every scene in Blender and runs the staging
+    precheck (it fixes what it can by moving friends / things / the camera) without rendering a frame.
+    -> {"checked", "fixed", "failed": {scene id: [problems]}} or None when it could not run."""
+    py = os.path.join(PY_BIN_DIR, "python3") if os.path.exists(os.path.join(PY_BIN_DIR, "python3")) else sys.executable
+    t0 = time.time()
+    p = subprocess.run([py, "-m", "engine.build", video_dir, "--staging"], cwd=ROOT, env=child_env(),
+                       capture_output=True, text=True, timeout=3600)
+    for line in (p.stdout + p.stderr).splitlines():
+        if line.strip():
+            write_log(run_log, "STAGING", line)
+        if line.startswith("[precheck]"):
+            print(_short(line, 160), flush=True)
+    res = None
+    for line in reversed(p.stdout.splitlines()):
+        if line.startswith('{"staging"'):
+            res = json.loads(line)["staging"]; break
+    log("make", "staging", video=video_dir, exit=p.returncode, result=res, minutes=round((time.time() - t0) / 60, 1))
+    return res
+
+
 # A build crash is not a content issue: no FIX round can bring back a missing src/script.json or fix ffmpeg, edge-tts,
 # Blender or the network, so Claude never gets one, except a traceback through this video's own code (which FIX edits).
 TEMPORARY = re.compile(r"edge-tts|timed out|timeout|connect|network|name resolution|nodename nor servname|"
@@ -531,6 +552,17 @@ words. Every scene needs a visible host action (walk, reach, pick_up, hold_up, o
 read, tiptoe...); at least half the scenes the host uses a thing (shows.uses). One third-person narrator; no "What
 happens next?". Set "payoff" and show it in the last scene. Then run `python3 -m engine.story_rules {video_dir}` until
 it prints no issues and `python3 -m engine.history check {video_dir}` once. No preview. Stop with `ISSUES: [...]`."""
+
+STAGE_PROMPT = """REWRITE (staging) for {video_dir} (before any render; follow CLAUDE.md "Kids: CREATE" and engine/API.md
+"What the engine can stage"): Blender staged every scene and measured it from the camera. It moved friends, things and
+the camera where it could, but these scenes still cannot be shown as written:
+{issues}
+Rewrite ONLY these scenes in src/script.json (and src/scenes.py to match): change the stage (another thing that can be
+where the narration says, friends beside the host instead of behind, a thing within reach on the camera side, a calmer
+grown-up move) or change the words so they say what the stage can show. Keep every other scene, the story, sets and
+length. Then run `python3 -m engine.story_rules {video_dir}` until it prints no issues and
+`python3 -m engine.history check {video_dir}` once. No preview. Stop with `ISSUES: [...]`."""
+STAGE_TRIES = 2
 
 FIX_PROMPT = """FIX phase for {video_dir} (follow CLAUDE.md "Story: FIX"). {found}
 {issues}
@@ -1575,6 +1607,30 @@ def make_video(cfg, a, c, lock, teaser=False):
         json.dump(led, open(os.path.join(vd, "review", "ledger.json"), "w"), indent=1, ensure_ascii=False)
         if not led["ok"]:
             log_error("story ledger", "; ".join(led["issues"])[:300], "built anyway -> needs_review", video=video_dir)
+        # ---- STAGING (kids Shorts in 3D): Blender stages every scene and runs the staging precheck before anything is
+        #      rendered; a scene it cannot fix goes back to Claude (REWRITE-STAGE, max STAGE_TRIES), not to the render
+        staging_log = []
+        if c.get("kind") == "story" and c.get("format") != "horror" and a.renderer in ("auto", "blender"):
+            try:
+                sj = json.load(open(os.path.join(vd, "src", "script.json")))
+                if (sj.get("template") or "").upper() == "STORY_ADVENTURE" and sj.get("renderer", "blender") == "blender":
+                    for attempt in range(STAGE_TRIES + 1):
+                        stg = staging_pass(video_dir, run_log)
+                        fails = (stg or {}).get("failed") or {}
+                        print(f"[staging] {stg.get('checked', 0) if stg else 0} scenes staged, "
+                              f"{stg.get('fixed', 0) if stg else 0} fixed by the precheck, "
+                              f"{len(fails)} cannot be staged" + (f": scenes {', '.join(map(str, fails))}" if fails else ""),
+                              flush=True)
+                        staging_log.append(dict(attempt=attempt + 1, **(stg or {})))
+                        if not stg or not fails or attempt == STAGE_TRIES:
+                            break
+                        sp = STAGE_PROMPT.format(video_dir=video_dir, issues="\n".join(
+                            f"- scene {k}: " + "; ".join(v) for k, v in fails.items()))
+                        _, res = claude_phase(f"REWRITE-STAGE{attempt + 1}", sp, FIX_TURNS, a.model, run_log, video_dir, costs)
+                        visual = reported_issues(res) or visual
+            except Exception as e:
+                log_error("staging", f"{type(e).__name__}: {e}", "skipped (the build still prechecks each scene)",
+                          video=video_dir)
         # ---- BUILD (+ FIX rounds, only for content issues; a crash goes to Claude only if it is in this video's
         #      own code; a temporary one is rebuilt once without Claude)
         retried, rnd = False, 0
@@ -1676,6 +1732,8 @@ def make_video(cfg, a, c, lock, teaser=False):
                    claude_seconds=calls.get("seconds", 0.0), usage_limit_waits=calls.get("limit_waits", 0),
                    usage_limit_wait_minutes=calls.get("waited_minutes", 0.0),
                    minutes=round((time.time() - t_start) / 60, 1), cache_policy="auto", keep_cache=bool(a.keep_cache))
+        if locals().get("staging_log"):     # the staging pass before the render (scenes the precheck fixed / sent back to REWRITE)
+            stj["staging_pass"] = locals()["staging_log"]
         json.dump(stj, open(sp, "w"), indent=1, ensure_ascii=False)
         if a.keep_cache:
             print("[cache] --keep-cache: frame cache kept", flush=True)

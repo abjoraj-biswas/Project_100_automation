@@ -149,6 +149,20 @@ listed thing is fully in frame (nothing cut by the sides, no head cut at the top
 speech bubbles are placed off the faces (a bubble that fits nowhere is dropped).
 **Captions** come in 2-6 word phrases broken at punctuation. **Loudness**: every video is normalised to -14 LUFS
 integrated, true peak <= -1 dBTP.
+### What the engine can stage (checked before any render)
+<!-- AUTO:capabilities -->
+Every kids scene is checked against this list when the script is written (before any render); a scene that asks for something not here goes back to REWRITE.
+- **Host actions** (47): arms_up, brush_teeth, carry, cheer, clap, dance, eat, explain, flap, freeze, gasp, give, hello_wave, hide, hold_torch, hold_up, hop, hug, idle, jump, listen, look_around, look_far, nod, open_door, open_lid, pat_dry, peek, pick_up, point, point_up, pour, press_soap, reach, read, rub_hands, run, show_paws, sleepy_sway, snack_wave, think, tiptoe, umbrella, walk, wave, wet_hands, yawn
+- **Things the host can only HOLD** (always in the paw; never on the floor, a table or a trail, `dx`/`dy` do not move them): brush, carrot, pointer, snack, toothbrush, towel_in_hands, umbrella, watering_can
+- **Things that can lie on the floor / stand on a table / hang on the wall / be held**: `story_item` items (book, box, cake, cookie_jar, gift_box, key, note, tiles, tray, window) with `place` table | floor | wall | hand | paws; `loose_toy` (ball, teddy, block...) on the floor or in the paws
+- **Things that open** (open_lid, `contents` inside): book, box, cookie_jar, gift_box, toybox
+- **Things that float** (cards, letters, numbers, friends in the air; keep them <= 0.95 m high, beside the host, never in front of a face): abc_item, bee, cloud_friend, count_card, day_card, firefly_friend, lantern_parade, loose_toy, moon_friend, odd_sock, owlet, party_things, rainbow_card, sense, shape_card, sock_card, star_friend, tooth_helper, week_calendar
+- **Characters** (prop -> who): `grownup:mama_bunny` Mama Bunny, `grownup:grandpa_owl` Grandpa Owl, `duck` Dot, `puppy` Biscuit, `hedgehog` Hazel, `toy_robot` Button, `bee` Buzzy, `owlet` Olive, `frog` Ribby, `turtle` Momo, `sheep` a little woolly lamb with a bow, `octopus` Opal, `star_friend` Nim, `moon_friend` Little Moon, `cloud_friend` Wisp, `firefly_friend` Pim, `doctor` Doctor Bruno, `little_boat` Bobbin
+- **Character moves** (`move`): `backpack`: hang, hung, stand; `bee`: dance, fly_in, hover, loop; `cloud_friend`: drift_in, drowsy, float, rise; `doctor`: ear, idle, listen, wave; `duck`: flap, hop, idle, shake, waddle_in; `firefly_friend`: float, fly_in, leave, shy, still; `grownup`: hold_paw, idle, look_up, wave; `hedgehog`: giggle, hum, idle, waddle_in, wave; `moon_friend`: drift_in, float, rise; `octopus`: dance, idle, wave; `owlet`: breathe, fly_in, happy, idle, shy, tuck, wave; `puppy`: hop, idle, trot_in, wag; `sheep`: bounce, hop_over, idle, trot_in; `star_friend`: fall, float, rest, rise, sleepy; `turtle`: hop, peek, shy, wave; `wing_brush`: lr, round
+- **Effects** (atmosphere props): bubbles, drop_icon, dusk_sky, floating_stars, foam, lantern_parade, music_notes, night_dim, rain, sparkles, splash, suds, zzz
+- **Hand actions** (the staging precheck needs the acting paw in frame, uncovered, within reach and holding its pose >= 0.5 s): give, hold_up, open_lid, pick_up, point, reach, read
+<!-- /AUTO:capabilities -->
+
 <!-- AUTO:catalog -->
 Characters (cast name -> stage prop; a name in the narration needs that prop on the stage):
 - `grownup:mama_bunny`: Mama Bunny = a tall white bunny, taller than Bibi, in a lavender dress with a white apron (prop `grownup with "who": "mama_bunny"`; nouns: mama, mama bunny, mum, mom, mommy, mummy)

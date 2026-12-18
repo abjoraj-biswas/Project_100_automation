@@ -166,6 +166,15 @@ allowed template only when the topic clearly asks for it.
    idle/nod/wave/cheer/think; in at least half the scenes the host uses a thing (`uses`). The last scene shows the
    `payoff` (the Short ends on it, held ~1 s, no fade-out). One third-person narrator (a character's own words in
    "quotes" or the bubble); never speak a format label ("What happens next?", "the reveal", "search round").
+   **Natural narration** (checked): a character's name at most once every 3 lines (he / she / they in between); never
+   3 lines in a row starting the same way. **Only what the engine can stage** (checked before any render, API.md "What
+   the engine can stage"): IN_PAW things (carrot, toothbrush, brush, umbrella...) are only ever held, never lying on
+   a floor, table or trail; a friend's `move` must be one it has. A scene that fails, or that the Blender staging
+   precheck cannot fix, comes back to you as REWRITE (staging) before anything renders. reach / point / pick_up /
+   open_lid / read / give hold their pose >= 0.5 s: no next action within 0.5 s of them.
+   kids-education letter lessons (checked): every example word starts with the letter AND its sound (C = /k/: cat,
+   cake, cookie, carrot; never circle, city), the sound is said the same way every time ("C says kuh") and the letter
+   is on screen (abc_item letter) in every scene that names it.
    kids-education: `lesson_item`; every thing the narration calls by it IS that item, a different real thing each
    time (square window, square tiles, square tray), never another shape/letter/number/colour (no star friend, star
    emblem/topper or sparkles in a square lesson).
@@ -174,7 +183,8 @@ allowed template only when the topic clearly asks for it.
    **Vertical:** every Short (STORY_ADVENTURE, or any video ≤ 60 s) renders 9:16 1080x1920 (3D and 2D backup); the
    engine keeps the hook title, captions and bubbles in the safe zone (not the bottom 20 % or right 15 %). Prefer
    close/medium/full shots (over_shoulder and extreme_close are shown as medium/close in a vertical Short); keep
-   friends and props within ~0.5 m of the host (a vertical frame is narrow; the engine widens a shot until every
+   friends and props within ~0.5 m of the host, side by side or diagonally offset, never one straight behind another
+   (a "follow" / "walk with" friend walks AHEAD and to the side, never where the host's walk ends) (a vertical frame is narrow; the engine widens a shot until every
    subject is whole, so a wide spread makes everyone small); in scenes.py you may set a scene's `"frame_x"` (0..1) in script.json to centre the 2D crop.
    **STORY_ADVENTURE shape (the review fails it otherwise):** a **45-60 s** vertical Short (hard max 60 s; ~14 scenes of
    6-9 words: ~105 words for Bibi, ~125 for Hoot); 12-20 scenes; mystery said in scene 1 in 4-5 words (Hoot: exactly 5), starting with it, no "Oh!" first (within 2 s; hook_title = that question; scene 1 lasts ≥ 2.5 s and its host action, e.g. point/peek/reach/hold_up, is already in full pose on the first frame); floating teaching cards / lesson props stay ≤ 0.95 m high near the characters (higher forces a wide lens that stretches shapes); at
@@ -259,7 +269,9 @@ the wide shot earlier, shorten scene 1; `banned (kids)` → reword or swap the s
 vision: ... not visible` → put X on that scene's stage + `shows` (or change the words; a far/small thing: move it
 nearer, `dx` ≤ 0.5, `place: "table"`/`"hand"`); `unscripted character` → name it or remove the prop; `picture
 contradicts the narration` → change the prop's shape/picture/contents (never another shape for the lesson item);
-`framing:` → move friends/things nearer the host (`dx` ≤ 0.5) or use a wider shot; `scene vision: ... the action
+`framing:` → move friends/things nearer the host (`dx` ≤ 0.5) or use a wider shot; `staging precheck failed: X only N%
+visible (covered by Y)` (Blender measured it before rendering and could not fix it) → put X beside Y, not behind it
+(another `dx`, or shorten the host's walk `to`); `the T is N m from the ... paw` → put T within ~0.3 m (`dx`), camera side (`dy` ≤ 0); `scene vision: ... the action
 'X' is not visible` → put the thing the action is about first in props, beside the host (`dx` 0.4-0.5) so peek /
 reach / point / open_lid aim at it, or pick a bigger action (open_lid, hold_up with a thing in the paw; jump only in a scene that does not `use` a thing: at least half the scenes must keep `uses`, count them after every change); never narrate what the stage cannot show (growing, melting...): say what is on screen; a dripping / raining cloud is `cloud_friend` with `"drips": true`, a cloud friend floating up is its `"move": "rise"`;
 `give` needs the thing in the paw (`place: "hand"`) and the friend beside the host; a friend's action in the

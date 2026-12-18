@@ -393,7 +393,11 @@ def all_checks(script, video_dir=None):
     ai = ai + verb_check(script)
     ti = text_check(script)
     mi = metadata_check(script, video_dir)
-    return si + ai + ti + mi, dict(show=rep, action=af, show_issues=si, action_issues=ai, text_issues=ti, metadata_issues=mi)
+    from engine import capabilities, narration_check
+    ci = capabilities.check(script)                                     # the engine can stage every scene
+    ni = narration_check.check(script, CAT.script_cast(script))         # natural narration + letter/sound lessons
+    return si + ai + ti + mi + ci + ni, dict(show=rep, action=af, show_issues=si, action_issues=ai, text_issues=ti,
+                                             metadata_issues=mi, capability_issues=ci, narration_issues=ni)
 
 
 if __name__ == "__main__":

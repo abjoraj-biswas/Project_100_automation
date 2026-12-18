@@ -39,6 +39,11 @@ def defs(path):
 
 
 # ---------------------------------------------------------------- blocks
+def block_capabilities():
+    from engine import capabilities
+    return capabilities.doc()
+
+
 def block_kit():
     path = os.path.join(ROOT, "engine", "kit.py"); lines = _src(path).splitlines()
     heads = [(i + 1, re.sub(r"[#\-]+", " ", l).strip()) for i, l in enumerate(lines) if re.match(r"# -{5,}", l)]
@@ -204,7 +209,7 @@ def block_catalog():
 
 
 BLOCKS = {"catalog": block_catalog, "palette": block_palette, "kit": block_kit, "hosts": block_hosts, "helpers": block_helpers, "stage": block_stage,
-          "objects": block_objects, "addons": block_addons}
+          "objects": block_objects, "addons": block_addons, "capabilities": block_capabilities}
 
 
 def main():

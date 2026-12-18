@@ -158,6 +158,9 @@ UMB = arm(62, 30, 18)  # right paw holding an umbrella handle in front of the sh
 
 WALK_SIDE = 1
 ROOM = {1: 9.0, -1: 9.0}   # m of free floor on each side of the host (key_bibi): tiptoe stops short of the thing
+AIM = None   # key_bibi: arm angles (fwd, out) that point the near paw AT the thing the host uses (reach / point)
+FOCUS_INDEX = None   # main: index of the prop the scene's action uses (build.py "subjects" focus)
+TARGET = None        # key_bibi: that prop's spec (index, dx, dy, z) in the host's frame
 HOST_ACTIONS = []   # the host's stage action(s): a paw-holding grown-up lets go when they need the arms
 HAS_UMBRELLA = False  # hop keeps the umbrella arm only when an umbrella is on stage
 HOST_PATH = []   # per frame: the host's (dx, dy) from its start spot (walk travel / "to"); a paw-holding grown-up follows it
@@ -170,7 +173,7 @@ def action_pose(name, t):
     s = math.sin; w = 2 * math.pi
     p = dict(armL=dict(REST), armR=dict(REST), head=(0, 0, 3 * s(w * 0.4 * t)), bob=0.006 * s(w * 0.7 * t), ear=4 * s(w * 0.8 * t),
              legL=0.0, legR=0.0, lean=0.0, tilt=0.0, turn=0.0, travel=0.0, side=ACTION_SIDE,
-             room=ROOM.get(ACTION_SIDE, 9.0))
+             room=ROOM.get(ACTION_SIDE, 9.0), aim=AIM)
     # body keys (deg / m): lean = forward towards the camera, tilt = sideways (+ = screen right), turn = yaw (+ = face
     # screen right), travel = sideways step (m); side = +1/-1: where the thing the host uses stands (from the stage)
     sd = ACTION_SIDE; near = "armR" if sd > 0 else "armL"; far = "armL" if sd > 0 else "armR"   # armR is on screen right
@@ -210,7 +213,8 @@ def action_pose(name, t):
         p["head"] = (9 * s(w * 1.5 * t), 0, 0)
     elif name == "point":   # the arm on the thing's side points out at it (sideways: a forward arm hides itself)
         k = min(1.0, t / 0.35); e = k * k * (3 - 2 * k)
-        p[near] = arm(20 * e, 8 + 84 * e + 3 * s(w * 1.2 * t), -6 * e); p[far] = arm(6, 4, 0)
+        af, ao = (p["aim"]["fwd"], p["aim"]["out"]) if p.get("aim") else (20, 92)   # aimed at the thing
+        p[near] = arm(af * e, 8 + (ao - 8) * e + 3 * s(w * 1.2 * t), -6 * e); p[far] = arm(6, 4, 0)
         p["tilt"] = 4 * sd * e; p["turn"] = 14 * sd * e
         p["travel"] = -0.14 * sd * e * max(0.0, min(1.0, (0.75 - p.get("room", 9.0)) / 0.3))   # a step back from a near thing: air between paw and it
         p["head"] = (2, 0, 10 * sd * e)
@@ -361,14 +365,33 @@ def key_bibi(B, spot, stage, n, fps):
     if hp is not None and room[-1 if hp > 0 else 1] >= 0.55:
         WALK_SIDE = -1 if hp > 0 else 1        # paw in paw: the child leads, the grown-up follows behind
     WALK_TRAVEL = 0.0 if to else max(0.15, min(0.5, room[WALK_SIDE] - 0.4))
-    for pr in stage.get("props", []):
+    global AIM, TARGET
+    AIM = TARGET = None
+    cands = []
+    for pi, pr in enumerate(stage.get("props", [])):
         pr = {"name": pr} if isinstance(pr, str) else pr
-        if pr.get("place") in ("hand", "paws", "wall") or pr.get("name") in ("grownup", "rain", "sparkles", "floating_stars"):
+        if pr.get("place") in ("hand", "paws", "wall") or pr.get("name") in ("grownup", "rain", "sparkles", "floating_stars") \
+                or pr.get("pos") or pr.get("name") in IN_PAW:
             continue
         dxv = float(pr.get("dx", 0.0) or 0.0)
         if abs(dxv) > 0.05:
-            ACTION_SIDE = 1 if dxv > 0 else -1
-            break
+            cands.append((pi, pr, dxv))
+    if cands:   # the thing the action uses (build.py marks it "focus"), else the first thing beside the host
+        pi, pr, dxv = next((c for c in cands if c[0] == FOCUS_INDEX), cands[0])
+        ACTION_SIDE = 1 if dxv > 0 else -1
+        z = pr.get("z") if isinstance(pr.get("z"), (int, float)) else (0.55 if pr.get("place") == "table" else 0.12)
+        TARGET = dict(index=pi, dx=dxv, dy=float(pr.get("dy", 0.0) or 0.0), z=float(z))
+        try:   # shoulder in the host's frame, at rest
+            root.location = (x, y, lift); root.rotation_euler = (0, 0, D(rot)); bpy.context.view_layer.update()
+            side = "R" if ACTION_SIDE > 0 else "L"
+            d = B[f"Bibi_ArmPivot.{side}"].matrix_world.translation - root.matrix_world.translation
+            a = -D(rot); lx = d.x * math.cos(a) - d.y * math.sin(a)
+            lat = abs(TARGET["dx"]) - abs(lx); fwd_m = max(0.0, -TARGET["dy"]); vert = TARGET["z"] - (d.z + lift)
+            elev = math.degrees(math.atan2(vert, max(0.05, math.hypot(max(lat, 0.05), fwd_m))))
+            AIM = dict(out=max(30.0, min(115.0, 90.0 + elev)),
+                       fwd=max(0.0, min(45.0, 0.7 * math.degrees(math.atan2(fwd_m, max(lat, 0.05))))))
+        except Exception as e:
+            print(f"AIM_FAILED {e}", flush=True)
     HOST_PATH.clear()
     for f in range(1, n + 1):
         t = (f - 1) / fps
@@ -1275,7 +1298,7 @@ def _meshes(objs):
     seen, out = set(), []
     for o in objs:
         for x in [o] + list(o.children_recursive):
-            if x.type == "MESH" and x.name not in seen:
+            if x.type in ("MESH", "FONT", "CURVE") and x.name not in seen:   # letters / numbers are text objects
                 seen.add(x.name); out.append(x)
     return out
 
@@ -1340,7 +1363,8 @@ def shot_subjects(shot):
     if shot != "close":
         return SUBJECTS
     focus = [s for s in SUBJECTS if s.get("focus")] or [s for s in SUBJECTS if s["kind"] == "item"][:1]
-    return [s for s in SUBJECTS if s["kind"] == "host"] + focus
+    chars = [s for s in SUBJECTS if s["kind"] == "character" and s not in focus]   # a named friend stays in the close-up
+    return [s for s in SUBJECTS if s["kind"] == "host"] + focus + chars
 
 
 def _measure(sc, cam, frames, subjects=None):
@@ -1619,6 +1643,392 @@ def visibility(objs, spec, fps):
             o.hide_render = not vis; o.keyframe_insert("hide_render", frame=f)
 
 
+# ---------------------------------------------------------------- staging precheck (before the render)
+# Every required character >= 70 % visible (in frame and not covered), every required thing in frame and not covered,
+# and for a hand action the acting paw in frame, uncovered and within reach of the thing. A failure comes back with
+# a staging fix (move a friend / thing sideways, move the thing in reach and to the camera side, or a wider shot);
+# engine/build.py applies it and runs the scene again (normal-lens rule unchanged: the camera solver re-frames).
+PROP_OF = {}          # mesh name -> prop index
+FACE_LOG = []
+RIG_B = {}            # the host rig (generic keys "Bibi_Hand.R"...)
+SEE_THROUGH = set()   # airy props (rain, bubbles, sparkles...): rays pass through them
+CHAR_MIN, ITEM_MIN, HAND_MIN = 0.70, 0.50, 0.50
+ITEM_IN_FRAME = 0.85  # a required thing is (almost) whole on screen, not cut by the frame edge
+FACE_MIN = 0.85       # the host's face (eyes, beak / nose): a thing in front of it hides who is acting
+HOST_PROP_COVER = 0.12  # a prop (not one the host holds) may hide at most this much of the host
+REACH_GAP = 0.16      # m: paw to the thing for reach / pick_up / open_lid / give
+HAND_ACTS = {"reach", "point", "pick_up", "open_lid", "give", "hold_up", "read"}
+HOLD_ACTS = {"reach", "point", "pick_up", "open_lid", "read", "give"}   # key pose held >= HOLD_S, checked
+HOLD_S, HOLD_MOVE = 0.5, 0.08   # s the key pose holds; m the acting paw may drift meanwhile (a lifting lid: ~5.5 cm)
+NEAR_ACTS = {"reach", "pick_up", "open_lid"}
+IN_PAW = {"carrot", "toothbrush", "brush", "umbrella", "towel_in_hands", "watering_can", "pointer", "snack"}   # always in the host's paw: dx / dy do not move them
+WIDER = {"extreme_close": "close", "close": "medium", "over_shoulder": "medium", "medium": "full", "full": "wide"}
+PRECHECK_ROUNDS = 3
+
+
+def _points(objs, dg, cap=180):
+    """Points spread evenly over the objects' surface (by area: a dense eye mesh counts no more than a plain belly)."""
+    polys, extra = [], []
+    for o in objs:
+        if o.hide_render or o.matrix_world.to_scale().length < 1e-3:
+            continue
+        if o.type != "MESH":     # a text / curve object (a big letter): a 3x3x3 grid through its box
+            bb = [Vector(c) for c in o.bound_box]
+            lo = Vector([min(c[i] for c in bb) for i in range(3)]); hi = Vector([max(c[i] for c in bb) for i in range(3)])
+            extra += [o.matrix_world @ Vector((lo.x + (hi.x - lo.x) * a, lo.y + (hi.y - lo.y) * b, lo.z + (hi.z - lo.z) * c))
+                      for a in (0.1, 0.5, 0.9) for b in (0.1, 0.5, 0.9) for c in (0.1, 0.5, 0.9)]
+            continue
+        try:
+            me = o.evaluated_get(dg).data
+        except Exception:
+            me = o.data
+        mw = o.matrix_world; sc2 = (sum(mw.to_scale()) / 3) ** 2
+        polys += [(pg.area * sc2, mw @ pg.center) for pg in me.polygons]
+    pts = list(extra)
+    total = sum(a for a, _ in polys)
+    if polys and total > 0:
+        step = total / cap; acc = 0.0; nxt = step / 2
+        for a, c in polys:
+            acc += a
+            while acc >= nxt:
+                pts.append(c); nxt += step
+    return pts
+
+
+def _grid(objs, k=5):
+    """Even points through the objects' joint box (a face: every part counts the same, however dense its mesh)."""
+    bb = [o.matrix_world @ Vector(c) for o in objs if not o.hide_render for c in o.bound_box]
+    if not bb:
+        return []
+    lo = Vector([min(c[i] for c in bb) for i in range(3)]); hi = Vector([max(c[i] for c in bb) for i in range(3)])
+    q = [0.1 + 0.8 * i / (k - 1) for i in range(k)]
+    return [Vector((lo.x + (hi.x - lo.x) * a, lo.y + (hi.y - lo.y) * b, lo.z + (hi.z - lo.z) * c)) for a in q for b in (0.2, 0.5) for c in q]
+
+
+def _flat_blockers(sc, cam, own):
+    """Text / curve props (big letters, numbers): the ray test does not hit them, so their screen box and nearest depth."""
+    from bpy_extras.object_utils import world_to_camera_view
+    out = []
+    for o in bpy.data.objects:
+        if o.type in ("FONT", "CURVE") and o.name in PROP_OF and o.name not in own and not o.hide_render \
+                and o.matrix_world.to_scale().length > 1e-3:
+            vs = [world_to_camera_view(sc, cam, o.matrix_world @ Vector(c)) for c in o.bound_box]
+            if all(v.z > 0 for v in vs):
+                out.append((o.name, min(v.x for v in vs), min(v.y for v in vs), max(v.x for v in vs), max(v.y for v in vs),
+                            min(v.z for v in vs)))
+    return out
+
+
+def _seen(sc, cam, objs, own, dg, pts=None):
+    """-> (visible share, in-frame share, {blocker mesh name: count}) of a subject's surface points from the camera."""
+    from bpy_extras.object_utils import world_to_camera_view
+    pts = pts if pts is not None else _points(objs, dg)
+    if not pts:
+        return 1.0, 1.0, {}
+    org = cam.matrix_world.translation
+    flat = _flat_blockers(sc, cam, own)
+    vis = inside = 0; blk = {}
+    for pt in pts:
+        v = world_to_camera_view(sc, cam, pt)
+        if not (v.z > 0 and 0 <= v.x <= 1 and 0 <= v.y <= 1):
+            continue
+        inside += 1
+        d = pt - org; dist = d.length - 0.012; dirn = d.normalized(); o0 = org.copy(); hit_by = None
+        fb = next((f_[0] for f_ in flat if f_[1] <= v.x <= f_[3] and f_[2] <= v.y <= f_[4] and f_[5] < v.z - 0.02), None)
+        if fb:
+            blk[fb] = blk.get(fb, 0) + 1
+            continue
+        for _ in range(5):
+            hit, loc, _n, _i, ob, _m = sc.ray_cast(dg, o0, dirn, distance=max(0.0, dist - (o0 - org).length))
+            if not hit or ob is None:
+                break
+            nm = ob.original.name
+            if nm in own:
+                break
+            if ob.original.hide_render or nm in SEE_THROUGH or ob.original.dimensions.z < 0.03:   # rugs / mats: flat
+                o0 = loc + dirn * 0.003; continue
+            hit_by = nm; break
+        if hit_by:
+            blk[hit_by] = blk.get(hit_by, 0) + 1
+        else:
+            vis += 1
+    return vis / len(pts), inside / len(pts), blk
+
+
+def _who(name):
+    if name in PROP_OF:
+        return PROP_OF[name]
+    hs = next((x for x in SUBJECTS if x["kind"] == "host"), None)
+    if hs and name in {o.name for o in hs["objs"]}:
+        return "host"
+    return "scenery"
+
+
+def _span(objs, axis):
+    vals = [(o.matrix_world @ Vector(c)).dot(axis) for o in objs if o.type == "MESH" and not o.hide_render for c in o.bound_box]
+    return (min(vals), max(vals)) if vals else (0.0, 0.0)
+
+
+def _apart(sc, cam, f, mover, other, stage, ctx, toward=True):
+    """New (dx, dy) for prop `mover` so that, seen from the camera, it overlaps `other` (objs) by <= 30 % of its width:
+    sideways along the camera's right axis, plus a little towards the camera (diagonal, never straight behind)."""
+    sc.frame_set(f)
+    spec = stage["props"][mover]
+    right = cam.matrix_world.to_3x3().col[0].normalized()
+    mo = [o for o in _meshes([o for o in bpy.data.objects if PROP_OF.get(o.name) == mover])]
+    a0, a1 = _span(mo, right); b0, b1 = _span(other, right)
+    w = max(0.05, a1 - a0)
+    ca, cb = (a0 + a1) / 2, (b0 + b1) / 2
+    a = D(ctx["bibi_rot"]); hx = Vector((math.cos(a), math.sin(a), 0))   # the host's +dx axis in the world
+    k = hx.dot(right)
+    dxs = float(spec.get("dx", 0) or 0)
+    hs_ = next((x for x in SUBJECTS if x["kind"] == "host"), None)
+    if hs_ and other is hs_["objs"] and abs(dxs) > 0.05 and abs(k) > 0.3:
+        sgn = (1 if dxs > 0 else -1) * (1 if k > 0 else -1)      # away from the host: outward, the side it already is on
+    else:
+        sgn = (1 if ca >= cb else -1) if abs(ca - cb) > 0.02 else (1 if dxs >= 0 else -1)
+    walk = Vector((HOST_PATH[-1][0], HOST_PATH[-1][1], 0)) if HOST_PATH else Vector((0, 0, 0))
+    if walk.dot(right) ** 2 > 0.25 ** 2 and spec.get("move") != "hold_paw":   # a real walk, not a pose's little step
+        # the host walks: a friend goes AHEAD of it (it leads, the host follows), never back behind it
+        sgn = 1 if walk.dot(right) > 0 else -1
+        sc.frame_set(sc.frame_end); e0, e1 = _span(other, right); a0, a1 = _span(mo, right); sc.frame_set(f)
+        need_ahead = (e1 - a0) if sgn > 0 else (a1 - e0)       # clear the host's END position: it walks up behind
+    need = (b1 - 0.3 * w - a0) if sgn > 0 else (a1 - (b0 + 0.3 * w))
+    if "need_ahead" in locals():
+        need = need_ahead
+    need = max(0.08, need + 0.05)
+    dx0 = dx = float(spec.get("dx", 0.0) or 0.0); dy = float(spec.get("dy", 0.0) or 0.0)
+    if abs(k) > 0.3:      # small steps (<= 0.22 m a round): the precheck runs again and stops at the first clear spot
+        step_ = sgn * (need if "need_ahead" in locals() else min(need, 0.22)) / k
+        dx += step_ if "need_ahead" in locals() else max(-0.3, min(0.3, step_))
+    dx = max(-1.0, min(1.0, dx))
+    to = None
+    left = need - abs((dx - dx0) * k)
+    hb = stage.get("bibi", {})
+    if left > 0.02 and "need_ahead" in locals() and hb.get("to"):
+        # the friend cannot go further out (a vertical frame is narrow): the host stops shorter instead
+        x0, y0 = hb.get("pos") or SPOTS[stage["set"]][hb.get("spot", "center")]["pos"]
+        wv = Vector((hb["to"][0] - x0, hb["to"][1] - y0, 0)); L = wv.length
+        if L > 0.05:
+            keep = max(0.0, L - left / max(0.3, abs(wv.normalized().dot(right))))
+            to = [round(x0 + wv.x / L * keep, 3), round(y0 + wv.y / L * keep, 3)]
+    return round(dx, 3), round(max(-0.45, dy - 0.08) if toward else min(0.3, max(dy, 0.0) + 0.05), 3), to
+
+
+def _shot_at(f):
+    return next((i for i, s in enumerate(SHOT_LOG) if s.get("f0", 1) <= f <= s.get("f1", 10 ** 6)), None)
+
+
+def _hand_frame(stage, n, fps):
+    acts = stage.get("bibi", {}).get("action", "idle")
+    seq = [{"action": acts, "at": 0}] if isinstance(acts, str) else \
+        [a if isinstance(a, dict) else {"action": a, "at": 0} for a in (acts or [])]
+    seq = sorted(seq, key=lambda a: a.get("at", 0))
+    for i, a in enumerate(seq):
+        if a.get("action") in HAND_ACTS:
+            hold = 2.0 if a["action"] == "pick_up" else (1.1 if a["action"] == "open_lid" else 0.8)
+            t = a.get("at", 0) + hold - (1.0 if SCENE_ID == 1 and a.get("at", 0) == 0 and a["action"] in START_NOW else 0.0)
+            nxt = seq[i + 1].get("at") if i + 1 < len(seq) else None
+            HAND_NEXT[0] = int(round(float(nxt) * fps)) + 1 if isinstance(nxt, (int, float)) else n + 1
+            return a["action"], max(1, min(n, int(round(t * fps)) + 1))
+    return None, None
+
+
+HAND_NEXT = [10 ** 6]   # frame where the action after the hand action starts (its key pose must hold until then)
+
+
+def staging_precheck(sc, cam, stage, ctx, n, fps):
+    dg = bpy.context.evaluated_depsgraph_get()
+    problems, checks, fix = [], [], {}
+    hs = next((x for x in SUBJECTS if x["kind"] == "host"), None)
+    shots = camera_shots(stage.get("camera", {}))
+    for si, sh in enumerate(SHOT_LOG):
+        f0, f1 = sh.get("f0", 1), sh.get("f1", n)
+        must = shot_subjects(sh.get("shot"))
+        close = sh.get("shot") in ("close", "extreme_close")
+        held_names = {o.name for o in bpy.data.objects if isinstance(PROP_OF.get(o.name), int)
+                      and isinstance(stage["props"][PROP_OF[o.name]], dict)
+                      and (stage["props"][PROP_OF[o.name]].get("place") in ("hand", "paws")
+                           or stage["props"][PROP_OF[o.name]].get("name") in IN_PAW)}
+        for x in must:
+            spec = x.get("spec") or {}
+            entering = str(spec.get("move", "")).endswith("_in")
+            frames = [int(f0 + 0.9 * (f1 - f0))] if entering else sorted({int(f0 + 0.6 * (f1 - f0)), int(f0 + 0.9 * (f1 - f0))})
+            if isinstance(spec.get("go"), (int, float)):     # a thing that is put away (into a box) later: seen before it goes
+                fg = int(float(spec["go"]) * fps) - 1
+                if fg < f0 + 2:
+                    continue
+                frames = [min(fr, fg) for fr in frames]
+            worst = None
+            for f in frames:
+                sc.frame_set(f); dg = bpy.context.evaluated_depsgraph_get()
+                own_ = {o.name for o in x["objs"]} | (held_names if x["kind"] == "host" else set())   # a held thing is not in the way
+                share, inside, blk = _seen(sc, cam, x["objs"], own_, dg)
+                if worst is None or share < worst[1]:
+                    worst = (f, share, inside, blk)
+            f, share, inside, blk = worst
+            covered = 1.0 - (share / inside if inside > 0 else 0.0)
+            need = CHAR_MIN if x["kind"] in ("host", "character") else ITEM_MIN
+            if x["kind"] == "host" and close:      # a close-up may crop the host's body: only covering counts
+                ok = covered <= 1 - CHAR_MIN and inside >= 0.4
+            else:
+                ok = share >= need and (x["kind"] != "item" or inside >= ITEM_IN_FRAME)
+            face_fail = False
+            if ok and x["kind"] == "host" and blk:     # a thing standing in front of the host
+                held = lambda i: isinstance(stage["props"][i], dict) and stage["props"][i].get("place") in ("hand", "paws")
+                tot = sum(blk.values())
+                byp = {}
+                for nm, c in blk.items():
+                    w_ = _who(nm)
+                    if isinstance(w_, int) and not held(w_):
+                        byp[w_] = byp.get(w_, 0) + c
+                if byp and tot:
+                    pi_, c_ = max(byp.items(), key=lambda kv: kv[1])
+                    cover = (inside - share) * c_ / tot
+                    if cover > HOST_PROP_COVER:
+                        lab = next((s_["label"] for s_ in SUBJECTS if s_.get("index") == pi_), stage["props"][pi_].get("name"))
+                        problems.append(f"shot {si + 1} ({sh.get('shot')}): {lab} hides {cover:.0%} of the host (max {HOST_PROP_COVER:.0%})")
+                        if not stage["props"][pi_].get("pos") and stage["props"][pi_].get("place") != "wall":
+                            mdx, mdy, _ = _apart(sc, cam, f, pi_, x["objs"], stage, ctx, toward=False)
+                            fix.setdefault("props", {})[str(pi_)] = (mdx, mdy)
+                        ok = False; face_fail = True
+            if ok and x["kind"] == "host" and x.get("face"):     # the face itself must be seen
+                fobj = x["face"]; fshare, finside, fblk = _seen(sc, cam, fobj, {o.name for o in x["objs"]}, dg, pts=_grid(fobj))
+                FACE_LOG.append(dict(shot=si, frame=f, face_visible=round(fshare, 2), face_in_frame=round(finside, 2),
+                                     blockers={k: v for k, v in fblk.items()}))
+                if finside > 0.5 and fshare < FACE_MIN:
+                    top = max(fblk.items(), key=lambda kv: kv[1])[0] if fblk else None
+                    by = _who(top) if top else None
+                    lab = next((s_["label"] for s_ in SUBJECTS if s_.get("index") == by), by) if by is not None else None
+                    problems.append(f"shot {si + 1} ({sh.get('shot')}): the host's face is only {fshare:.0%} visible"
+                                    + (f" (covered by {lab})" if lab else ""))
+                    if isinstance(by, int) and isinstance(stage["props"][by], dict) and not stage["props"][by].get("pos") \
+                            and stage["props"][by].get("place") not in ("hand", "paws", "wall") and stage["props"][by].get("name") not in IN_PAW:
+                        mdx, mdy, _ = _apart(sc, cam, f, by, x["objs"], stage, ctx, toward=False)
+                        fix.setdefault("props", {})[str(by)] = (mdx, mdy)
+                    ok = False; face_fail = True
+            row = dict(shot=si, kind=x["kind"], label=x["label"], frame=f, visible=round(share, 2),
+                       in_frame=round(inside, 2), ok=ok)
+            if face_fail:
+                row["face"] = problems[-1]
+            if not ok and not face_fail:
+                top = max(blk.items(), key=lambda kv: kv[1])[0] if blk else None
+                by = _who(top) if top else None
+                row["covered_by"] = (SUBJECTS[[s.get("index") for s in SUBJECTS].index(by)]["label"]
+                                     if isinstance(by, int) and by in [s.get("index") for s in SUBJECTS] else by)
+                if spec.get("name") in IN_PAW:
+                    problems.append(f"{x['label']} is a thing the host always holds in a paw (dx / dy cannot move it)")
+                problems.append(f"shot {si + 1} ({sh.get('shot')}): {x['label']} only {share:.0%} visible"
+                                + (f" (covered by {row['covered_by']})" if by is not None and covered > 0.15 else " (out of frame)"))
+                if by == "scenery" and covered > 0.15 and top in bpy.data.objects:
+                    bo = bpy.data.objects[top]
+                    if max(bo.dimensions) < 2.5 and not bo.name.lower().startswith(("floor", "ground", "wall", "sky")):
+                        fix.setdefault("hide", [])
+                        if bo.name not in fix["hide"]:
+                            fix["hide"].append(bo.name)          # a small set piece between the camera and the stage
+                    elif si < len(shots) and WIDER.get(shots[si].get("shot", "medium")):
+                        cam_fix = fix.setdefault("camera", [dict(s_) for s_ in shots])
+                        cam_fix[si] = {k: v for k, v in cam_fix[si].items() if k != "move"} | {"shot": WIDER[shots[si].get("shot", "medium")]}
+                elif by is not None and covered > 0.15:
+                    mover, other = (x.get("index"), (SUBJECTS[[s.get("index") for s in SUBJECTS].index(by)]["objs"]
+                                    if isinstance(by, int) and by in [s.get("index") for s in SUBJECTS] else
+                                    (hs["objs"] if by == "host" else None)))
+                    if x["kind"] == "host" and isinstance(by, int):     # a thing in front of the host moves, not the host
+                        mover, other = by, hs["objs"]
+                    occ = next((s_ for s_ in SUBJECTS if s_.get("index") == by), None) if isinstance(by, int) else None
+                    if x["kind"] == "item" and occ is not None and occ["kind"] == "character" and isinstance(mover, int) \
+                            and isinstance(stage["props"][mover], dict) and not stage["props"][mover].get("pos") \
+                            and stage["props"][mover].get("place") not in ("hand", "paws", "wall") and stage["props"][mover].get("name") not in IN_PAW:
+                        # a thing covered by a friend (who may walk over it): it comes forward, in front of the friend
+                        pm = stage["props"][mover]
+                        fix.setdefault("props", {})[str(mover)] = (float(pm.get("dx", 0) or 0),
+                                                                   round(max(-0.5, float(pm.get("dy", 0) or 0) - 0.16), 3))
+                        mover = None
+                    if isinstance(mover, int) and other and isinstance(stage["props"][mover], dict) \
+                            and not stage["props"][mover].get("pos") \
+                            and stage["props"][mover].get("place") not in ("hand", "paws", "wall") and stage["props"][mover].get("name") not in IN_PAW:
+                        mdx, mdy, mto = _apart(sc, cam, f, mover, other, stage, ctx)
+                        fix.setdefault("props", {})[str(mover)] = (mdx, mdy)
+                        if mto:
+                            fix["host_to"] = mto
+                elif inside < need and si < len(shots):
+                    wider = WIDER.get(shots[si].get("shot", "medium"))
+                    if wider:
+                        cam_fix = fix.setdefault("camera", [dict(s_) for s_ in shots])
+                        cam_fix[si] = {k: v for k, v in cam_fix[si].items() if k != "move"} | {"shot": wider}
+            checks.append(row)
+    # the acting paw: in frame, not covered, within reach of the thing
+    act, fa = _hand_frame(stage, n, fps)
+    if act and hs:
+        sc.frame_set(fa); dg = bpy.context.evaluated_depsgraph_get()
+        sides = ["R" if ACTION_SIDE > 0 else "L"] if act in ("reach", "point", "open_lid") else ["R", "L"]
+        best = None
+        for sd_ in sides:
+            hand = RIG_B.get(f"Bibi_Hand.{sd_}")
+            if hand is None:
+                continue
+            hm = _meshes([hand]) or [hand]
+            held = {o.name for o in bpy.data.objects if TARGET and PROP_OF.get(o.name) == TARGET["index"]}
+            held |= {o.name for o in bpy.data.objects if isinstance(PROP_OF.get(o.name), int)
+                     and isinstance(stage["props"][PROP_OF[o.name]], dict)
+                     and stage["props"][PROP_OF[o.name]].get("place") in ("hand", "paws")}
+            share, inside, blk = _seen(sc, cam, hm, {o.name for o in hm} | held, dg)   # a paw on the thing it uses is fine
+            if best is None or share > best[1]:
+                best = (sd_, share, inside, blk, hand)
+        if best:
+            sd_, share, inside, blk, hand = best
+            row = dict(kind="hand", label=f"{act} paw", frame=fa, visible=round(share, 2), in_frame=round(inside, 2))
+            gap = None
+            if TARGET and act in NEAR_ACTS | {"give"}:
+                tobjs = [o for o in bpy.data.objects if PROP_OF.get(o.name) == TARGET["index"] and o.type == "MESH"]
+                if tobjs:
+                    pts = [o.matrix_world @ Vector(c) for o in tobjs for c in o.bound_box]
+                    lo = Vector([min(p_[i] for p_ in pts) for i in range(3)]); hi = Vector([max(p_[i] for p_ in pts) for i in range(3)])
+                    hp_ = hand.matrix_world.translation
+                    q = Vector([max(lo[i], min(hi[i], hp_[i])) for i in range(3)])
+                    gap = (hp_ - q).length; row["gap_m"] = round(gap, 3)
+            # the key pose holds >= HOLD_S: the paw drifts < HOLD_MOVE over the next 0.5 s, inside the scene and before
+            # the next action starts (checked, not just logged)
+            hf = int(round(HOLD_S * fps))
+            p0 = hand.matrix_world.translation.copy(); sc.frame_set(min(n, fa + hf))
+            row["hold_move_m"] = round((hand.matrix_world.translation - p0).length, 3); sc.frame_set(fa)
+            room = min(n, HAND_NEXT[0] - 1) - fa
+            row["hold_s"] = round(max(0, room) / fps, 2)
+            hold_ok = act not in HOLD_ACTS or (row["hold_move_m"] <= HOLD_MOVE and room >= hf)
+            if not hold_ok:
+                if room < hf:
+                    problems.append(f"the {act} pose holds only {max(0, room) / fps:.1f} s before the "
+                                    f"{'scene ends' if HAND_NEXT[0] > n else 'next action'} (needs {HOLD_S:g} s): start "
+                                    f"it earlier, give the scene more words or move the next action later")
+                else:
+                    problems.append(f"the {act} paw keeps moving ({row['hold_move_m']:.2f} m in {HOLD_S:g} s): its key "
+                                    f"pose does not hold")
+            row["ok"] = share >= HAND_MIN and (gap is None or gap <= REACH_GAP) and hold_ok
+            if share < HAND_MIN:
+                si = _shot_at(fa)
+                covered = 1.0 - (share / inside if inside > 0 else 0.0)
+                problems.append(f"the {act} paw is {'covered' if covered > 0.3 else 'out of frame'} ({share:.0%} visible)")
+                if covered > 0.3 and TARGET and not stage["props"][TARGET["index"]].get("pos"):
+                    tp = fix.setdefault("props", {}).get(str(TARGET["index"]))
+                    dx = tp[0] if tp else TARGET["dx"]
+                    fix["props"][str(TARGET["index"])] = (round(max(0.32, abs(dx)) * (1 if dx >= 0 else -1), 3),
+                                                          round(min(TARGET["dy"], 0.0) - 0.12, 3))   # camera side
+                elif si is not None and si < len(shots) and WIDER.get(shots[si].get("shot", "medium")):
+                    cam_fix = fix.setdefault("camera", [dict(s_) for s_ in shots])
+                    cam_fix[si] = {k: v for k, v in cam_fix[si].items() if k != "move"} | {"shot": WIDER[shots[si].get("shot", "medium")]}
+            if gap is not None and gap > REACH_GAP:
+                problems.append(f"the {TARGET and stage['props'][TARGET['index']].get('name')} is {gap:.2f} m from the {act} paw "
+                                f"(max {REACH_GAP:g})")
+                if not stage["props"][TARGET["index"]].get("pos"):
+                    tp = fix.setdefault("props", {}).get(str(TARGET["index"]))
+                    dx, dy = tp if tp else (TARGET["dx"], TARGET["dy"])
+                    step = min(abs(dx) - 0.28, gap - REACH_GAP * 0.6)
+                    if step > 0.02:
+                        fix["props"][str(TARGET["index"])] = (round(dx - step * (1 if dx > 0 else -1), 3), round(min(dy, 0.0), 3))
+            checks.append(row)
+    return dict(ok=not problems, problems=problems, checks=checks, face=FACE_LOG, fix=fix or None)
+
+
 def main():
     args = parse_args()
     data = json.load(open(args["scene"])); out = args["out"]; os.makedirs(out, exist_ok=True)
@@ -1633,6 +2043,7 @@ def main():
     for pre in stage.get("hide", []):
         hide(pre)
     B = append_host(data.get("host", "bibi"))
+    RIG_B.update(B)
     for pre in stage.get("hide", []):  # also lets a scene hide host parts, e.g. "Luna_Blanket"
         hide(pre)
     shots = camera_shots(stage.get("camera", {}))
@@ -1651,6 +2062,8 @@ def main():
                 pr["z"] = LESSON_Z_MAX          # floating teaching cards stay near the characters
         if lesson and lesson in {str(pr.get(k, "")).lower() for k in ("shape", "picture", "item", "n", "letter")}:
             LESSON_SCENE = True
+    global FOCUS_INDEX
+    FOCUS_INDEX = next((int(x["index"]) for x in (data.get("subjects") or []) if x.get("focus")), None)
     base = key_bibi(B, spot, stage, n, fps)
     sc.frame_start, sc.frame_end = 1, n
     sc.frame_set(max(1, n // 2)); bpy.context.view_layer.update()
@@ -1667,9 +2080,13 @@ def main():
             why = ADDON_ERRORS.get(spec["name"])
             raise ValueError(f"unknown prop '{spec['name']}'" + (f" (add-on failed to load: {why})" if why else ""))
         objs = PROPS[spec["name"]](B, ctx, spec)
+        for o in _meshes(objs):
+            PROP_OF[o.name] = pi
+            if spec["name"] in NO_SHADOW:
+                SEE_THROUGH.add(o.name)
         if pi in subj:
             SUBJECTS.append(dict(label=subj[pi].get("label", spec["name"]), kind=subj[pi].get("kind", "item"), objs=_meshes(objs),
-                                 focus=bool(subj[pi].get("focus"))))
+                                 focus=bool(subj[pi].get("focus")), index=pi, spec=spec))
         if spec["name"] in NO_SHADOW:  # light, airy props: their shadows read as dirt on Bibi
             for o in objs: o.visible_shadow = False
         visibility(objs, spec, fps)
@@ -1695,6 +2112,19 @@ def main():
             mod.after_camera(parts, actx, spec)
         except Exception as e:   # a placement helper must never cost the scene its 3D render
             print(f"ADDON_AFTER_CAMERA_FAILED {spec.get('name')}: {type(e).__name__}: {e}", flush=True)
+
+    if data.get("subjects") is not None:     # Shorts: staging precheck before any frame is rendered
+        pre = staging_precheck(sc, sc.camera, stage, ctx, n, fps)
+        pre["round"] = int(data.get("precheck_round", 0))
+        json.dump(pre, open(os.path.join(out, "precheck.json"), "w"), indent=1)
+        if not pre["ok"]:
+            if pre.get("fix") and pre["round"] < PRECHECK_ROUNDS:
+                print("STAGING_RETRY " + "; ".join(pre["problems"])[:300], flush=True)
+                return                                           # engine/build.py applies pre["fix"] and runs again
+            raise RuntimeError("staging precheck failed: " + "; ".join(pre["problems"])[:300])
+        if data.get("precheck_only"):            # engine/build.py --staging: staged and measured, nothing rendered
+            print("STAGING_OK", flush=True)
+            return
 
     r = sc.render
     r.resolution_x, r.resolution_y, r.resolution_percentage = data.get("width", 1280), data.get("height", 720), 100
