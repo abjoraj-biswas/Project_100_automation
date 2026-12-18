@@ -56,6 +56,9 @@ def pacing(script):
 def load(video_dir):
     src = os.path.join(video_dir, "src")
     script = json.load(open(os.path.join(src, "script.json")))
+    from engine import counting
+    if counting.expand(script):          # "count" -> the counting card, written back so review and FIX see it
+        json.dump(script, open(os.path.join(src, "script.json"), "w"), indent=1, ensure_ascii=False)
     spec = importlib.util.spec_from_file_location("scenes", os.path.join(src, "scenes.py"))
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
     return script, mod
@@ -247,6 +250,63 @@ def music_bed(n, total, cfg):
     return m * np.minimum(1, np.minimum(i / 1.0, (total - i) / 1.5))
 
 
+KNOCK_TAPS = (0.45, 0.8, 1.15)    # engine/blender_render.py: when the knock paw hits the door
+BRING_WALK = 1.4
+
+
+def _timed_actions(st):
+    a = (st.get("host") or st.get("bibi") or {}).get("action", "idle")
+    return [{"action": a, "at": 0.0}] if isinstance(a, str) else \
+        [x if isinstance(x, dict) else {"action": x, "at": 0.0} for x in (a or [])]
+
+
+def prepare_stage(st):
+    """Stage details the engine fills in by itself (a copy; the script keeps what was written):
+    give / bring: the held thing (story_item place hand) is handed to the friend beside the host: "give_to" points at
+    that friend's side (never in front of its face) and starts after the offer (give 0.8 s, bring after the walk);
+    kid_door + knock: the door shakes on each knock."""
+    from engine import catalog
+    st = copy.deepcopy(st)
+    acts = _timed_actions(st)
+    props = st.get("props") or []
+    hand_over = next((a for a in acts if a.get("action") in ("give", "bring")), None)
+    if hand_over:
+        friend = next((p for p in props if isinstance(p, dict) and (p.get("name") in catalog.CHARACTERS or
+                       p.get("name") == "grownup") and isinstance(p.get("dx"), (int, float)) and p.get("move") != "hold_paw"), None)
+        held = next((p for p in props if isinstance(p, dict) and p.get("name") == "story_item" and p.get("place") == "hand"
+                     and not p.get("give_to")), None)
+        if friend and held:
+            fdx = float(friend["dx"]); sgn = 1 if fdx > 0 else -1
+            at = float(hand_over.get("at", 0.0)) + (0.8 if hand_over["action"] == "give" else BRING_WALK + 0.25)
+            held["give_to"] = {"dx": round(fdx - sgn * 0.17, 3), "dy": round(float(friend.get("dy", 0.0) or 0.0) - 0.08, 3),
+                               "z": 0.26 if friend.get("name") != "grownup" else 0.45, "at": round(at, 2), "dur": 0.8}
+    if any(a.get("action") == "hug" for a in acts):   # hugging a grown-up: she hugs back (arm round the child)
+        for p in props:
+            if isinstance(p, dict) and p.get("name") == "grownup" and p.get("move") in (None, "idle", "smile", "wave"):
+                p["move"] = "hug"
+                break
+    kn = next((a for a in acts if a.get("action") == "knock"), None)
+    if kn:
+        for p in props:
+            if isinstance(p, dict) and p.get("name") == "kid_door" and "knock_at" not in p:
+                p["knock_at"] = float(kn.get("at", 0.0))
+    return st
+
+
+def auto_sfx(sc):
+    """The scene's sfx plus the sounds its actions make (unless already listed): a soft knock on each knock tap,
+    a giggle for giggle / laugh."""
+    out = list(sc.get("sfx") or [])
+    names = {(e if isinstance(e, str) else e.get("name")) for e in out}
+    for a in _timed_actions(sc.get("stage") or {}):
+        at = float(a.get("at", 0.0))
+        if a.get("action") == "knock" and "knock_soft" not in names:
+            out += [{"name": "knock_soft", "at": round(at + t, 2)} for t in KNOCK_TAPS]
+        if a.get("action") in ("giggle", "laugh") and "giggle" not in names:
+            out.append({"name": "giggle", "at": round(at + 0.15, 2)})
+    return out
+
+
 def mix_audio(voice, n, total, script, segs):
     """voice + music. Horror (music style "horror"): procedural drone + room tone ducked under the voice, scene SFX,
     then a peak limiter so the mix stays under -1 dBFS (engine/horror_audio.py)."""
@@ -257,9 +317,10 @@ def mix_audio(voice, n, total, script, segs):
         return HA.limit(v + HA.horror_bed(n, total, music, v) + HA.sfx_track(n, script["scenes"], segs),
                         script.get("audio_peak_db", HA.PEAK_DB))
     mix = voice + music_bed(n, total, music)
-    if any(sc.get("sfx") for sc in script["scenes"]):   # kids: playful SFX (engine/kids_audio.py), never creepy ones
+    scenes = [dict(sc, sfx=auto_sfx(sc)) for sc in script["scenes"]]
+    if any(sc.get("sfx") for sc in scenes):   # kids: playful SFX (engine/kids_audio.py), never creepy ones
         from engine import kids_audio as KA
-        mix = mix + KA.sfx_track(n, script["scenes"], segs)
+        mix = mix + KA.sfx_track(n, scenes, segs)
         pk = float(np.abs(mix).max())
         if pk > 0.97:
             mix = mix * (0.97 / pk)
@@ -802,6 +863,7 @@ def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0, pre
     st = sc.get("stage")
     if not st:
         raise RuntimeError("scene has no 'stage' block")
+    st = prepare_stage(st)
     set_file = os.path.join(ROOT, "assets", "blender", "sets", f"{st.get('set')}.blend")
     if not os.path.exists(set_file):
         raise RuntimeError(f"no Blender set '{st.get('set')}'")
@@ -863,13 +925,14 @@ def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0, pre
         done = r.returncode == 0 and (os.path.exists(os.path.join(out, "done.json")) or
                                       (precheck_only and "STAGING_OK" in r.stdout))
         if rounds:
-            json.dump(dict(scene=sc["id"], rounds=rounds, passed=bool(done), fixed=bool(done) and len(rounds) > 1,
+            fixed_ = bool(done) and any(not r_.get("ok") for r_ in rounds)   # a reused passing stage is not a "fix"
+            json.dump(dict(scene=sc["id"], rounds=rounds, passed=bool(done), fixed=fixed_,
                            stage=stage if stage != data["stage"] else None),
                       open(os.path.join(out, "precheck_log.json"), "w"), indent=1)
         if done and precheck_only:
             json.dump(dict(passed=True, stage=stage, rounds=rounds), open(sp_, "w"), indent=1)
         if done:
-            if len(rounds) > 1:
+            if any(not r_.get("ok") for r_ in rounds):
                 print(f"[precheck] scene {sc['id']}: staging fixed before the render ({'; '.join(rounds[0]['problems'])[:160]})", flush=True)
             return out
         same = lambda r_: [re.sub(r"\d+", "#", x) for x in (r_.get("problems") or [])]
@@ -898,6 +961,10 @@ def apply_staging_fix(stage, fix):
         i = int(k)
         if 0 <= i < len(st.get("props", [])) and isinstance(st["props"][i], dict):
             st["props"][i] = dict(st["props"][i], place=v)
+    for k, v in (fix.get("size") or {}).items():         # e.g. a counting card whose number reads too small
+        i = int(k)
+        if 0 <= i < len(st.get("props", [])) and isinstance(st["props"][i], dict):
+            st["props"][i] = dict(st["props"][i], size=v)
     if fix.get("camera"):
         st["camera"] = fix["camera"]
     if fix.get("hide"):          # set pieces between the camera and the stage (stage "hide": name prefixes)

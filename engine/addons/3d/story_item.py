@@ -427,6 +427,12 @@ def build(ctx, spec):
             if spec.get("give_to"):   # handed over: not parented, animate() moves it from the paw to the friend
                 g = spec["give_to"]
                 P["_give"] = (hx + g["dx"], hy + g["dy"], g["z"])
+                track = []            # the paw's place every frame: it rides in the paw (walking, for "bring") first
+                for f in range(1, ctx["n"] + 1):
+                    sc.frame_set(f); bpy.context.view_layer.update()
+                    track.append(tuple(hand.matrix_world.translation + (wpos - hw.translation)))
+                sc.frame_set(max(1, ctx["n"] // 2)); bpy.context.view_layer.update()
+                P["_track"] = track
             else:
                 root.parent = hand; root.matrix_parent_inverse = hw.inverted()
         else:
@@ -482,9 +488,17 @@ def animate(P, t, ctx, spec):
     P["root"].scale = (pop, pop, pop)
     if "_give" in P:
         g = spec["give_to"]
-        q = _ease((t - g.get("at", 0.7)) / g.get("dur", 1.0))
-        P["root"].location = tuple(a + (b - a) * q for a, b in zip(P["_loc"], P["_give"]))
-        P["root"].scale = (pop * (1 - 0.25 * q),) * 3
+        tr = P.get("_track")
+        at_g = float(g.get("at", 0.7))
+        start = tr[max(0, min(len(tr) - 1, int(round(at_g * ctx["fps"]))))] if tr else P["_loc"]
+        here = tr[max(0, min(len(tr) - 1, int(round(t * ctx["fps"]))))] if tr else P["_loc"]
+        q = _ease((t - at_g) / g.get("dur", 0.8))
+        if t < at_g:
+            P["root"].location = here                     # still in the giver's paw
+        else:                                             # a little arc over to the friend, and it stays there
+            P["root"].location = tuple(a + (b - a) * q for a, b in zip(start, P["_give"]))
+            P["root"].location.z += 0.08 * math.sin(math.pi * q)
+        P["root"].scale = (pop * (1 - 0.15 * q),) * 3
     item = P["_item"]
     o = _open_at(spec.get("keys"), t)
     if item == "cookie_jar":

@@ -171,7 +171,16 @@ allowed template only when the topic clearly asks for it.
    the engine can stage"): IN_PAW things (carrot, toothbrush, brush, umbrella...) are only ever held, never lying on
    a floor, table or trail; a friend's `move` must be one it has. A scene that fails, or that the Blender staging
    precheck cannot fix, comes back to you as REWRITE (staging) before anything renders. reach / point / pick_up /
-   open_lid / read / give hold their pose >= 0.5 s: no next action within 0.5 s of them.
+   open_lid / read / give / bring hold their pose >= 0.5 s: no next action within 0.5 s of them.
+   **Kid actions** (API.md): knock (host action knock + a `kid_door` beside the host), giggle, laugh, smile, wave,
+   nod, clap, hug, give / bring (the thing is a story_item `place: "hand"`; the engine hands it to the friend beside
+   the host). **Every action, feeling and event a line names must be shown** (checked: "Words the narration may use
+   only when the stage shows them"): a friend who waves / wags / smiles needs that `move` (grown-up: `"move":
+   "smile"`); no sad / worried / crying faces, swimming, climbing, sneezing, falling. A thing "brought" is in the paw
+   with bring / carry (never already standing there); a friend that "arrives" / "appears" has an entering move.
+   **Counting lessons:** write only `"count": {"n": 7, "thing": "duck"}` on the scene (things: apple, ball, balloon,
+   block, cookie, duck, fish, flower, heart, star); the engine places the card with exactly n things. Never place a
+   count_card by hand; the spoken numbers and things match the count exactly (checked).
    kids-education letter lessons (checked): every example word starts with the letter AND its sound (C = /k/: cat,
    cake, cookie, carrot; never circle, city), the sound is said the same way every time ("C says kuh") and the letter
    is on screen (abc_item letter) in every scene that names it.
@@ -274,7 +283,11 @@ visible (covered by Y)` (Blender measured it before rendering and could not fix 
 (another `dx`, or shorten the host's walk `to`); `the T is N m from the ... paw` → put T within ~0.3 m (`dx`), camera side (`dy` ≤ 0); `scene vision: ... the action
 'X' is not visible` → put the thing the action is about first in props, beside the host (`dx` 0.4-0.5) so peek /
 reach / point / open_lid aim at it, or pick a bigger action (open_lid, hold_up with a thing in the paw; jump only in a scene that does not `use` a thing: at least half the scenes must keep `uses`, count them after every change); never narrate what the stage cannot show (growing, melting...): say what is on screen; a dripping / raining cloud is `cloud_friend` with `"drips": true`, a cloud friend floating up is its `"move": "rise"`;
-`give` needs the thing in the paw (`place: "hand"`) and the friend beside the host; a friend's action in the
+`give` / `bring` need the thing in the paw (`place: "hand"`) and the friend beside the host; `the narration says
+'X' (...) but the stage does not show it` → add the action / move that shows it (API.md "Words the narration may use
+only when the stage shows them") or change the words; `the narration counts` / `the card shows` → fix the scene's
+`"count"` or the numbers in the narration; `the number N on the counting card is too small` → fewer things beside
+the host or a closer shot; a friend's action in the
 narration ("Dot waves", "Dot hugs the ball") needs that friend's `move` (or change the words); "follow X" / "lead" needs X moving (its `move`, e.g. trot_in / waddle) ahead of the host; `visible action` → a real action
 with a thing; `ending:` → the last scene shows the payoff; `template phrase` / `narrator says` → reword; `title is` /
 `tag` → fix title.txt-source title / tags.txt; `STORY_ADVENTURE

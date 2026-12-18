@@ -44,6 +44,22 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
   - widens the shot
 
   It runs up to 3 rounds. A scene it still cannot fix goes back to Claude (REWRITE-STAGE) before the render.
+  It also checks that a counting card's number is at least 7 % of the frame height and fully in frame (fix: a
+  bigger card, closer to the host).
+- **Kid actions** (each confirmed with a test render, Bibi and Hoot):
+  - knock: turns to a `kid_door` (new prop, 3D + 2D) and taps it 3 times; the door shakes; a soft knock sound is
+    added automatically. The door can also swing open (`open_at`).
+  - giggle / laugh: body bounce, happy face, giggle sound added automatically.
+  - smile: a runtime grin mouth (added under the nose / beak, the .blend files are untouched) grows from a closed
+    mouth to a big open grin and the cheeks round up. Grown-ups have a `smile` move too.
+  - wave (now clearly raised in a vertical frame), nod, clap (now smiling).
+  - hug: steps into the friend beside the host; a grown-up hugs back (her arm round the child's shoulders).
+  - give / bring: the thing in the paw (story_item `place: hand`) follows the paw frame by frame, then visibly moves
+    over to the friend beside the host; bring walks it over first. The hand-over spot is set by the engine.
+- **Counting built by code** (engine/counting.py): a scene writes `"count": {"n": 7, "thing": "duck"}` and the
+  engine places the card: the big number (a proper "1" in 10-20) and exactly n things in even rows (≤ 5 wide), on a
+  white card beside the host on the side with room. Things: apple, ball, balloon, block, cookie, duck, fish, flower,
+  heart, star.
 
 ## Checks (where they run)
 
@@ -54,6 +70,8 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
 | **engine capabilities**: actions, props, IN_PAW things never on the floor, friends' moves, things that open | engine/capabilities.py (list auto-written into API.md) | before any render | REWRITE-SHOW |
 | **natural narration**: a name ≤ once per 3 lines, ≤ 2 lines in a row with the same opener | engine/narration_check.py | before any render | REWRITE-SHOW |
 | **letters and sounds**: example words start with the letter + sound (hard C ≠ circle/city), the same spoken sound, the letter on screen | engine/narration_check.py | before any render | REWRITE-SHOW |
+| **counting**: spoken numbers = the card = what is on stage; "N things" matches; counting aloud ends on n; no hand-placed count cards | engine/counting.py | before any render | REWRITE-SHOW |
+| **words the stage must show**: every action, feeling and event a line names (knock, giggle, smile, wave, hug, give/bring, wag, fly, sad, swim...) has the host action / friend move that shows it; logic slips ("brought" when it already stands there, "arrives" when it was there) | engine/capabilities.py `event_check` | before any render | REWRITE-SHOW |
 | child safety / continuity (Haiku) | engine/story_verify.py | before the build | SCRIPTFIX |
 | staging precheck (visibility, reach, 0.5 s hold) | engine/blender_render.py | STAGING pass + every render | auto-fix, then REWRITE-STAGE |
 | framing, captions, pauses, shots ≤ 5 s, loudness, length | engine/review.py, style_check.py | after the build | FIX |
@@ -61,6 +79,38 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
 | verification gate | engine/story_verify.py | finish | ready/ or needs_review/ |
 
 ## Recent tests
+
+### 2026-12-18 round 3: counting by code, kid actions, the "words the stage must show" check
+**kids-education video7 "Magic Words! Hoot and Biscuit Say Please" → ready/** (the first kids video to pass every
+check)
+  - output/2026-12-18/exec_2251/ready/kids-education/video7_main
+  - 48.9 s, -14.3 LUFS / -1.7 dBTP, 19.3 min, $1.79, 27 Claude calls (CREATE 1, checks 4, REWRITE 1, vision 19,
+    FIX 2)
+  - A manners story (not a counting lesson). It used the new give: the key moves from Hoot's paw to Biscuit.
+  - Scene vision: every named thing and every action visible in all 14 scenes.
+  - Staging: 14/14 staged, none failed. Frame cache deleted after ready (3.29 GB freed).
+
+**kids-cartoon video4 "Bibi's Secret Thank-You Cake" → needs_review**
+  - output/2026-12-18/exec_2310/needs_review/kids-cartoon/video4_main
+  - 47.7 s, -14.3 LUFS / -1.5 dBTP, 22.6 min, $1.79, 37 Claude calls (CREATE 1, checks 4, REWRITE 1,
+    REWRITE-STAGE 1, vision 28, FIX 2)
+  - Staging: scene 2 failed once (the note 4 % visible behind Bibi), REWRITE-STAGE fixed it; the precheck fixed
+    scenes 10 and 11 (Mama covering the note / Bibi).
+  - Why needs_review:
+    - Scene 11 "Bibi hugs her tight": the hug read as standing together. **Fixed after the run**: a grown-up now
+      hugs back (arm round the child's shoulders) and a hug may overlap more in the precheck; test-rendered with
+      Mama and Grandpa Owl.
+    - Scene 2: "read" not visible; the note held low, its heart small (old problem: a held note is not lifted to
+      the face).
+    - Scene 3: "walk" not visible in a full shot (old problem: walking in place), and that full shot ran 4.4 s.
+  - Bug found: status.json counted every scene as "fixed by the precheck" when the real build reused a passing
+    staging (13/13 shown, really 2). Fixed: only a scene with a failed round counts as fixed.
+
+**Checks on the earlier scripts** (all 2026-12-18 kids scripts): the new checks flag exactly the known problems:
+video6's hand-placed count cards and "six, seven" with one duck (17 issues), the cake "brought" when it already
+stood there, video3's knock / giggle / waves with no way to show them, "Mama smiles" without a move. No false
+alarms on the other scripts after two fixes (counting things already on stage, e.g. 3 toys; a round cake is not one
+of "three circles").
 
 ### 2026-12-18 round 2: the first runs with the capability, narration, letter-sound and STAGING checks
 **kids-cartoon video3 "Bibi and Button's Soft Knock Hello" → needs_review**
@@ -144,23 +194,20 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
 
 ## Open problems
 
-- No kids video has reached ready/ without a human look yet. The vision check still flags small or far things.
-- "Follow" walks (the host and the grown-up walking after a friend) do not read as walking in the vision check. They
-  need a longer walk, a side-on shot or a pan.
-- The narration says "Mama smiles", but the grownup prop has no smile/happy move, so the independent check flags it.
-  Either add a smile move to the grownup add-on or add "smiles" to the words the narration check rejects.
+- Walking in place (no `to`) and reading a low-held note still fail the vision check (cartoon video4 scenes 2, 3).
+  A walk needs real travel or a side-on / pan shot; "read" should lift the note to the face.
 - The letter/sound check reads common phrasings ("X starts with C", "C is for X", "kuh, X!"). An example word said
   some other way is only caught by the Haiku check.
 - Friend `move` lists are read from each add-on's code and docstring. A new add-on must document its moves.
-
-- Count lessons: the spoken number and thing should match the count card (number + `thing`) and the number of
-  characters on stage. This needs a check like the letter-sound one.
-- Narration names actions the engine has no pose for (knock, giggle, smile, bring). Add them to the capability
-  check as "words the stage cannot show".
+- The "words the stage must show" list is a fixed word list (engine/capabilities.py WORDS): a new verb is not
+  checked until it is added there.
+- No counting lesson has run end to end yet (the education test picked a manners topic); the counting card is
+  verified by test renders and the script check only.
 
 ## Next
 
-1. Add the count-lesson check and the "words the stage cannot show" check, then run one kids-education (count or
-   letter lesson) and one kids-cartoon test and record them here.
-2. If the vision check still fails on small things, make the staging precheck also check each thing's size on
+1. Run a kids-education counting lesson end to end, and another kids-cartoon test with the new hug.
+2. Make "walk" read: travel at least ~0.6 m or switch to a side-on / panning shot, and lift a read note to the
+   face.
+3. If the vision check still fails on small things, make the staging precheck also check each thing's size on
    screen (a minimum share of the frame), not only how much of it is visible.

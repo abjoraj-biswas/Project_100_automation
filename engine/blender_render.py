@@ -166,6 +166,8 @@ HAS_UMBRELLA = False  # hop keeps the umbrella arm only when an umbrella is on s
 HOST_PATH = []   # per frame: the host's (dx, dy) from its start spot (walk travel / "to"); a paw-holding grown-up follows it
 WALK_TRAVEL = 0.5  # m a walk without "to" travels sideways over 2.5 s (key_bibi sets 0 when "to" is given)
 ACTION_SIDE = 1   # +1 / -1: the side of the host where the thing it uses stands (key_bibi sets it per scene)
+KNOCK_TAPS = (0.45, 0.8, 1.15)   # s after "knock" starts: the paw hits the door (engine/build.py adds a knock_soft sfx at each)
+BRING_WALK = 1.4    # s "bring" carries the thing over before it holds it out (the thing moves to the friend after it)
 
 
 def action_pose(name, t):
@@ -179,9 +181,9 @@ def action_pose(name, t):
     sd = ACTION_SIDE; near = "armR" if sd > 0 else "armL"; far = "armL" if sd > 0 else "armR"   # armR is on screen right
     if name == "idle":
         p["armL"]["fwd"] += 4 * s(w * 0.5 * t); p["armR"]["fwd"] += 4 * s(w * 0.5 * t + 1)
-    elif name == "wave":
-        p["armR"] = arm(10, 150 + 15 * s(w * 2.0 * t))
-        p["head"] = (0, 6, 4 * s(w * 0.5 * t))
+    elif name == "wave":   # the paw up beside the head, a little forward so it reads from the front (9:16 too)
+        p["armR"] = arm(35, 118 + 20 * s(w * 2.0 * t), -12)
+        p["head"] = (0, 6, 4 * s(w * 0.5 * t)); p["smile"] = 0.9
     elif name in ("cheer", "hooray"):
         p["armL"] = arm(15, 140 + 12 * s(w * 2.4 * t)); p["armR"] = arm(15, 140 + 12 * s(w * 2.4 * t + 0.6))
         p["bob"] = 0.045 * abs(s(w * 1.2 * t))
@@ -246,8 +248,43 @@ def action_pose(name, t):
         p["armR"] = dict(UMB); p["armL"] = arm(70, 30 + 4 * s(w * 1.0 * t), -10)
         p["head"] = (-6, 12 + 3 * s(w * 0.6 * t), 6 * s(w * 0.3 * t))
     # ---- actions for the other hosts (work for every host) ----
-    elif name == "hug":  # both paws/wings hugging the tummy (Luna's star blanket), gentle sway
-        p["armL"] = arm(62, 0, 46); p["armR"] = arm(62, 0, 46); p["head"] = (4, 5 * s(w * 0.3 * t), 4 * s(w * 0.3 * t))
+    elif name == "hug":  # both paws/wings round the tummy (a blanket); with a friend near: steps in and hugs towards it
+        k = min(1.0, t / 0.5); e = k * k * (3 - 2 * k); near_room = p.get("room", 9.0)
+        if near_room < 1.2:     # a friend / thing stands beside the host: lean and turn into the hug
+            p["travel"] = sd * e * max(0.0, min(0.25, near_room - 0.3)); p["turn"] = 30 * sd * e; p["tilt"] = 6 * sd * e
+            p["armL"] = arm(70, 25 * e, 40); p["armR"] = arm(70, 25 * e, 40)
+        else:
+            p["armL"] = arm(62, 0, 46); p["armR"] = arm(62, 0, 46)
+        p["head"] = (4, 8 * sd * e + 5 * s(w * 0.3 * t), 4 * s(w * 0.3 * t)); p["smile"] = 0.55 + 0.6 * e; p["squint"] = 0.5 * e
+    elif name == "knock":  # turns to the door beside it and taps it three times with the near paw, then listens
+        k = min(1.0, t / 0.3); e = k * k * (3 - 2 * k)
+        tap = sum(max(0.0, 1.0 - abs(t - tt) / 0.09) for tt in KNOCK_TAPS)      # 0..1 spike at each knock
+        p["turn"] = 60 * sd * e; p["travel"] = sd * e * max(0.0, min(0.2, p.get("room", 9.0) - 0.42))
+        p[near] = arm(62 * e + 22 * tap, 10 + 20 * e, -8 * e); p[far] = arm(8, 6, 0)
+        p["head"] = (3, 10 * sd * e * (1.0 if t > KNOCK_TAPS[-1] + 0.2 else 0.3), 12 * sd * e)   # listens after the taps
+        p["lean"] = 3 * tap
+    elif name in ("giggle", "laugh"):  # happy body bounce, big smile, squeezed eyes; giggle = paws to the mouth
+        big = name == "laugh"; f_ = 2.6 if big else 3.4; b = abs(s(w * f_ / 2 * t))
+        p["bob"] = (0.035 if big else 0.022) * b
+        p["tilt"] = (7 if big else 4) * s(w * f_ / 4 * t); p["head"] = ((-14 if big else -4) + 4 * b, 6 * s(w * f_ / 4 * t), 0)
+        if big:     # paws on the tummy, head back
+            p["armL"] = arm(48, 6, 44 + 6 * b); p["armR"] = arm(48, 6, 44 + 6 * b)
+        else:       # paws up in front of the mouth, little shoulders shake
+            p["armL"] = arm(118 + 4 * b, 4, 40); p["armR"] = arm(118 + 4 * b, 4, 40)
+        k = min(1.0, t / 0.25); p["smile"] = (1.25 if big else 1.1) * k; p["squint"] = (0.85 if big else 0.65) * k
+    elif name == "smile":  # the face changes clearly: small mouth -> big grin, cheeks round up, a happy head tilt
+        k = max(0.0, min(1.0, (t - 0.15) / 0.5)); e = k * k * (3 - 2 * k)
+        p["smile"] = 0.15 + 1.1 * e; p["squint"] = 0.45 * e
+        p["head"] = (-3 * e, 9 * e, 2 * s(w * 0.4 * t)); p["bob"] = 0.012 * e * abs(s(w * 0.8 * t))
+        p["armL"] = arm(12 + 8 * e, 14, 10 * e); p["armR"] = arm(12 + 8 * e, 14, 10 * e)
+    elif name == "bring":  # carries what is in its right paw over to the friend beside it, then holds it out to them
+        k = min(1.0, t / BRING_WALK); e = k * k * (3 - 2 * k)
+        g = max(0.0, min(1.0, (t - BRING_WALK) / 0.4)); eg = g * g * (3 - 2 * g)
+        p["travel"] = sd * e * max(0.0, min(0.45, p.get("room", 9.0) - 0.4))
+        p["turn"] = sd * (40 * min(1.0, t / 0.4) * (1 - eg) + 20 * eg)
+        p["bob"] = 0.014 * abs(s(w * 1.4 * t)) * (1 - eg); p["tilt"] = 4 * s(w * 0.7 * t) * (1 - eg)
+        p["armR"] = arm(40 + 48 * eg, 6, (-18 if sd > 0 else 22) * eg + 8 * (1 - eg)); p["armL"] = arm(8, 10, 0)
+        p["head"] = (4 * eg, 0, 10 * sd); p["smile"] = 0.55 + 0.4 * eg
     elif name == "yawn":  # big sleepy stretch: arms up, head back, then down again (one 3 s cycle)
         k = max(0.0, s(math.pi * min(1.0, (t % 3.0) / 2.2)))
         p["armL"] = arm(20, 30 + 120 * k, 0); p["armR"] = arm(20, 30 + 120 * k, 0); p["head"] = (-14 * k, 0, 0)
@@ -265,6 +302,7 @@ def action_pose(name, t):
     elif name == "clap":  # paws meet in front, two claps a second
         k = 18 * (0.5 + 0.5 * s(w * 2.0 * t))
         p["armL"] = arm(85, 0, 24 + k); p["armR"] = arm(85, 0, 24 + k); p["bob"] = 0.01 * abs(s(w * 2.0 * t))
+        p["smile"] = 1.0; p["squint"] = 0.35
     elif name == "look_far":  # right paw shading the eyes, looking out and slowly turning
         p["armR"] = arm(130, 25, 55); p["head"] = (-6, 0, 18 * s(w * 0.2 * t))
     elif name == "explain":  # teacher gesture: the paw on the friend's side out towards them, little beats; nodding
@@ -313,7 +351,8 @@ def action_pose(name, t):
 ACTIONS = ["idle", "wave", "cheer", "show_paws", "wet_hands", "rub_hands", "press_soap", "pat_dry",
            "eat", "snack_wave", "brush_teeth", "nod", "point", "think", "hello_wave", "arms_up", "carry", "pour", "umbrella", "hop", "listen",
            "hug", "yawn", "sleepy_sway", "flap", "dance", "clap", "look_far", "explain", "read",
-           "walk", "look_around", "hold_torch", "open_door", "freeze", "run", "hide", "gasp"]
+           "walk", "look_around", "hold_torch", "open_door", "freeze", "run", "hide", "gasp",
+           "knock", "giggle", "laugh", "smile", "bring"]
 
 
 def action_at(acts, t):
@@ -416,9 +455,81 @@ def key_bibi(B, spot, stage, n, fps):
             ear.keyframe_insert("rotation_euler", frame=f)
         hp = B["Bibi_HeadPivot"]; hp.rotation_euler = tuple(D(v) for v in p["head"]); hp.keyframe_insert("rotation_euler", frame=f)
         blink = (t % 3.3) > 3.3 - 0.13
+        sq = float(p.get("squint", 0.0) or 0.0)      # happy eyes (giggle / laugh / smile): squeezed, never closed
         for ob in HOST["eyes"] or [B[n] for n in ("Bibi_Eye.L", "Bibi_Eye.R", "Bibi_EyeShine.L", "Bibi_EyeShine.R")]:
-            ob.scale = (1, 1, 0.12 if blink else 1.0); ob.keyframe_insert("scale", frame=f)
+            ob.scale = (1, 1, 0.12 if blink else 1.0 - 0.45 * sq); ob.keyframe_insert("scale", frame=f)
+        FACE_KEYS.append((f, p.get("smile")))
+    key_face(FACE_KEYS)
     return Vector((x, y, lift))
+
+
+FACE_KEYS = []   # per frame (frame, smile or None): key_bibi -> key_face
+
+
+def key_face(keys):
+    """Smile channel (actions smile / giggle / laugh / hug / clap / bring set p["smile"]: 0 = small closed mouth as
+    modelled, 1 = big open grin): a little open-mouth grin is added under the host's nose / beak (parented to the head)
+    and grows with it; the cheeks round up. The .blend is untouched (objects added at render time only) and scenes
+    whose action does not use the face keep the modelled look exactly."""
+    if not any(s is not None for _, s in keys):
+        keys.clear(); return
+    nm = HOST.get("name", "Bibi")
+    head = bpy.data.objects.get(f"{nm}_Head"); piv = bpy.data.objects.get(f"{nm}_HeadPivot")
+    cheeks = [o for o in (bpy.data.objects.get(f"{nm}_Cheek.{s}") for s in "LR") if o]
+    base = {o.name: tuple(o.scale) for o in cheeks}
+    grin = None
+    if head is not None and piv is not None:
+        bpy.context.scene.frame_set(1); bpy.context.view_layer.update()
+        inv = piv.matrix_world.inverted()
+        hc = inv @ head.matrix_world.translation; hd = head.dimensions
+        nose = next((o for o in piv.children_recursive if o.type == "MESH" and ("Nose" in o.name or "Beak" in o.name)), None)
+        if nose is not None:
+            nc = inv @ nose.matrix_world.translation; top = nc.z - nose.dimensions.z / 2 - 0.006
+        else:
+            top = hc.z - 0.28 * hd.z
+        wdt = max(0.055, min(0.09, hd.x * 0.175)); hgt = wdt * 0.62
+        zc = top - hgt / 2
+        u = max(0.0, 1.0 - ((zc - hc.z) / (hd.z / 2)) ** 2)
+        yf = hc.y - (hd.y / 2) * math.sqrt(u) - 0.004            # on the front of the (ellipsoid) face
+        try:   # the real face surface (a muzzle sticks out): first host mesh hit from the front, teeth ignored
+            mw = piv.matrix_world; dg = bpy.context.evaluated_depsgraph_get()
+            hits = []
+            for o in piv.children_recursive:
+                if o.type != "MESH" or "Tooth" in o.name or "Eye" in o.name:
+                    continue
+                mi = o.matrix_world.inverted()
+                org = mi @ (mw @ Vector((0, hc.y - 1.0, zc))); dst_ = mi @ (mw @ Vector((0, hc.y + 1.0, zc)))
+                ok_, loc_, _, _ = o.ray_cast(org, (dst_ - org).normalized())
+                if ok_:
+                    hits.append((mw.inverted() @ (o.matrix_world @ loc_)).y)
+            if hits:
+                yf = min(hits) - 0.003
+        except Exception as e:
+            print(f"GRIN_RAY_FAILED {e}", flush=True)
+        pts = [(x_, -abs(z_)) for x_, z_ in [(wdt / 2 * math.cos(math.pi * i / 16), hgt * math.sin(math.pi * i / 16)) for i in range(17)]]
+        col = _coll()
+        mouth_m = C.mat("Prop_GrinMouth", (110, 45, 60), 0.6, 0.1); tongue_m = C.mat("Prop_GrinTongue", (255, 130, 150), 0.6, 0.1)
+        grin = C.empty("Prop_GrinRoot", col, (0, yf, top), parent=piv)
+        grin.rotation_euler = (math.atan2(-(zc - hc.z) * (hd.y / hd.z), max(0.05, hd.y / 2)) * 0.6, 0, 0)
+
+        def flat(name, pp, m, y):
+            n_ = len(pp); verts = [(x_, y - 0.002, z_) for x_, z_ in pp] + [(x_, y + 0.002, z_) for x_, z_ in pp]
+            faces = [list(range(n_)), list(range(2 * n_ - 1, n_ - 1, -1))] + [[i, i + n_, (i + 1) % n_ + n_, (i + 1) % n_] for i in range(n_)]
+            me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.materials.append(m)
+            ob = bpy.data.objects.new(name, me); col.objects.link(ob); ob.parent = grin; return ob
+        flat("Prop_GrinMouth", pts, mouth_m, 0.0)
+        flat("Prop_GrinTongue", [(x_ * 0.55, z_ * 0.5 - hgt * 0.42) for x_, z_ in pts], tongue_m, -0.003)
+        for o in grin.children:
+            o.visible_shadow = False
+    for f, s in keys:
+        s = 0.55 if s is None else max(0.0, min(1.4, float(s)))   # 0.55 ~ the modelled smile
+        if grin is not None:
+            g = max(0.0, min(1.0, (s - 0.6) / 0.45)); g = g * g * (3 - 2 * g)
+            grin.scale = (max(0.001, 0.4 + 0.6 * g) if g > 0 else 0.001, 1, max(0.001, g)); grin.keyframe_insert("scale", frame=f)
+        for o in cheeks:
+            bx, by, bz = base[o.name]; k = 0.85 + 0.4 * s
+            o.scale = (bx * k, by * k, bz * k); o.keyframe_insert("scale", frame=f)
+    keys.clear()
 
 
 # ---------------------------------------------------------------- props
@@ -1289,7 +1400,7 @@ LESSON_PROPS = {"shape_card", "count_card", "abc_item", "day_card", "week_calend
 LESSON_Z_MAX = 0.95  # m: floating teaching cards stay near the characters (a card above the heads forces a wide lens)
 LESSON_SCENE = False  # set per scene: a lesson prop (or the script's lesson item) is on the stage
 SCENE_ID = None       # set per scene (scene 1: the host's action is already in full pose on the first frame)
-START_NOW = {"point", "peek", "reach", "hold_up", "explain", "read", "open_lid", "pick_up", "give"}
+START_NOW = {"point", "peek", "reach", "hold_up", "explain", "read", "open_lid", "pick_up", "give", "smile"}
 FACE_LOW = 0.335    # faces end above this height (camera 0..1 from the bottom): the caption band is below
 HOOK_TOP = 0.66     # ...where the subjects' top stays below the hook title (top third)
 
@@ -1655,15 +1766,17 @@ SEE_THROUGH = set()   # airy props (rain, bubbles, sparkles...): rays pass throu
 CHAR_MIN, ITEM_MIN, HAND_MIN = 0.70, 0.50, 0.50
 ITEM_IN_FRAME = 0.85  # a required thing is (almost) whole on screen, not cut by the frame edge
 FACE_MIN = 0.85       # the host's face (eyes, beak / nose): a thing in front of it hides who is acting
+HUG_COVER = 0.35        # ...or this much when the host hugs that friend (its arm round the host is the point)
 HOST_PROP_COVER = 0.12  # a prop (not one the host holds) may hide at most this much of the host
 REACH_GAP = 0.16      # m: paw to the thing for reach / pick_up / open_lid / give
-HAND_ACTS = {"reach", "point", "pick_up", "open_lid", "give", "hold_up", "read"}
-HOLD_ACTS = {"reach", "point", "pick_up", "open_lid", "read", "give"}   # key pose held >= HOLD_S, checked
+HAND_ACTS = {"reach", "point", "pick_up", "open_lid", "give", "hold_up", "read", "knock", "bring"}
+HOLD_ACTS = {"reach", "point", "pick_up", "open_lid", "read", "give", "bring"}   # key pose held >= HOLD_S, checked
 HOLD_S, HOLD_MOVE = 0.5, 0.08   # s the key pose holds; m the acting paw may drift meanwhile (a lifting lid: ~5.5 cm)
-NEAR_ACTS = {"reach", "pick_up", "open_lid"}
+NEAR_ACTS = {"reach", "pick_up", "open_lid", "knock"}
 IN_PAW = {"carrot", "toothbrush", "brush", "umbrella", "towel_in_hands", "watering_can", "pointer", "snack"}   # always in the host's paw: dx / dy do not move them
 WIDER = {"extreme_close": "close", "close": "medium", "over_shoulder": "medium", "medium": "full", "full": "wide"}
 PRECHECK_ROUNDS = 3
+DIGIT_MIN = 0.07     # a counting card's number is at least this share of the frame height (readable on a phone)
 
 
 def _points(objs, dg, cap=180):
@@ -1826,7 +1939,7 @@ def _hand_frame(stage, n, fps):
     seq = sorted(seq, key=lambda a: a.get("at", 0))
     for i, a in enumerate(seq):
         if a.get("action") in HAND_ACTS:
-            hold = 2.0 if a["action"] == "pick_up" else (1.1 if a["action"] == "open_lid" else 0.8)
+            hold = {"pick_up": 2.0, "open_lid": 1.1, "knock": KNOCK_TAPS[0], "bring": BRING_WALK + 0.5}.get(a["action"], 0.8)
             t = a.get("at", 0) + hold - (1.0 if SCENE_ID == 1 and a.get("at", 0) == 0 and a["action"] in START_NOW else 0.0)
             nxt = seq[i + 1].get("at") if i + 1 < len(seq) else None
             HAND_NEXT[0] = int(round(float(nxt) * fps)) + 1 if isinstance(nxt, (int, float)) else n + 1
@@ -1885,7 +1998,10 @@ def staging_precheck(sc, cam, stage, ctx, n, fps):
                 if byp and tot:
                     pi_, c_ = max(byp.items(), key=lambda kv: kv[1])
                     cover = (inside - share) * c_ / tot
-                    if cover > HOST_PROP_COVER:
+                    hugging = "hug" in HOST_ACTIONS and isinstance(stage["props"][pi_], dict) and (
+                        stage["props"][pi_].get("name") in ("grownup",) or stage["props"][pi_].get("move") == "hug"
+                        or any(s_.get("index") == pi_ and s_["kind"] == "character" for s_ in SUBJECTS))
+                    if cover > (HUG_COVER if hugging else HOST_PROP_COVER):    # a hug: the friend's arm is round the host
                         lab = next((s_["label"] for s_ in SUBJECTS if s_.get("index") == pi_), stage["props"][pi_].get("name"))
                         problems.append(f"shot {si + 1} ({sh.get('shot')}): {lab} hides {cover:.0%} of the host (max {HOST_PROP_COVER:.0%})")
                         if not stage["props"][pi_].get("pos") and stage["props"][pi_].get("place") != "wall":
@@ -1957,11 +2073,41 @@ def staging_precheck(sc, cam, stage, ctx, n, fps):
                         cam_fix = fix.setdefault("camera", [dict(s_) for s_ in shots])
                         cam_fix[si] = {k: v for k, v in cam_fix[si].items() if k != "move"} | {"shot": wider}
             checks.append(row)
+    # counting cards: the number reads at phone size (its height on screen >= DIGIT_MIN of the frame), whole number in frame
+    from bpy_extras.object_utils import world_to_camera_view
+    for pi_, spec_ in enumerate(stage.get("props") or []):
+        if not (isinstance(spec_, dict) and spec_.get("name") == "count_card" and spec_.get("mode") != "line"
+                and spec_.get("digit", True)):
+            continue
+        digs = [o for o in bpy.data.objects if PROP_OF.get(o.name) == pi_ and o.parent is not None
+                and o.parent.name.endswith("Digit") and o.parent.name.startswith("Prop_Count")]
+        if not digs:
+            continue
+        worst = None
+        for sh in SHOT_LOG:
+            f = int(sh.get("f0", 1) + 0.9 * (sh.get("f1", n) - sh.get("f0", 1)))
+            sc.frame_set(f)
+            vs = [world_to_camera_view(sc, cam, o.matrix_world @ Vector(c)) for o in digs for c in o.bound_box]
+            hgt = max(v.y for v in vs) - min(v.y for v in vs)
+            inside = all(-0.01 <= v.x <= 1.01 and -0.01 <= v.y <= 1.01 and v.z > 0 for v in vs)
+            if worst is None or (hgt, inside) < (worst[0], worst[1]):
+                worst = (hgt, inside, f)
+        hgt, inside, f = worst
+        row = dict(kind="number", label=f"count_card {spec_.get('n')}", frame=f, height=round(hgt, 3), in_frame=inside,
+                   ok=hgt >= DIGIT_MIN and inside)
+        checks.append(row)
+        if not row["ok"]:
+            problems.append(f"the number {spec_.get('n')} on the counting card is "
+                            + (f"too small ({hgt:.0%} of the frame height, needs {DIGIT_MIN:.0%})" if inside else "cut by the frame edge"))
+            if not spec_.get("pos"):
+                dx = float(spec_.get("dx", 0.6) or 0.6)
+                fix.setdefault("size", {})[str(pi_)] = round(min(1.45, float(spec_.get("size", 1.0)) * 1.2), 2)
+                fix.setdefault("props", {})[str(pi_)] = (round(dx - 0.08 * (1 if dx > 0 else -1), 3), float(spec_.get("dy", -0.3)))
     # the acting paw: in frame, not covered, within reach of the thing
     act, fa = _hand_frame(stage, n, fps)
     if act and hs:
         sc.frame_set(fa); dg = bpy.context.evaluated_depsgraph_get()
-        sides = ["R" if ACTION_SIDE > 0 else "L"] if act in ("reach", "point", "open_lid") else ["R", "L"]
+        sides = ["R" if ACTION_SIDE > 0 else "L"] if act in ("reach", "point", "open_lid", "knock") else (["R"] if act == "bring" else ["R", "L"])
         best = None
         for sd_ in sides:
             hand = RIG_B.get(f"Bibi_Hand.{sd_}")
@@ -1979,7 +2125,7 @@ def staging_precheck(sc, cam, stage, ctx, n, fps):
             sd_, share, inside, blk, hand = best
             row = dict(kind="hand", label=f"{act} paw", frame=fa, visible=round(share, 2), in_frame=round(inside, 2))
             gap = None
-            if TARGET and act in NEAR_ACTS | {"give"}:
+            if TARGET and act in NEAR_ACTS | {"give", "bring"}:
                 tobjs = [o for o in bpy.data.objects if PROP_OF.get(o.name) == TARGET["index"] and o.type == "MESH"]
                 if tobjs:
                     pts = [o.matrix_world @ Vector(c) for o in tobjs for c in o.bound_box]

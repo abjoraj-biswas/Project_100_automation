@@ -91,7 +91,10 @@ def scene_requirements(script, sc, cast=None):
             look = f"{look}; it must clearly be {('a ' + q) if q in CAT.SHAPES else q}"
         props_ = [pr if isinstance(pr, dict) else {"name": pr} for pr in (sc.get("stage") or {}).get("props") or []]
         spec_ = props_[t["index"]] if t and isinstance(t.get("index"), int) and t["index"] < len(props_) else {}
-        if key != "story_item" and spec_.get("item") and str(spec_.get("item")) not in look:
+        if key == "count_card" and spec_.get("n"):
+            look = (f"a white counting card with the big blue number {spec_['n']} and exactly {spec_['n']} small "
+                    f"{spec_.get('thing', 'apple')} pictures under it (pictures on the card, not characters)")
+        elif key != "story_item" and spec_.get("item") and str(spec_.get("item")) not in look:
             look = f"{look}, drawn here as a {spec_['item']}"      # an add-on in another form (week_calendar item paper)
         out.append(dict(what=str(req), kind="item", label=t["label"] if t else key, look=look,
                         after=t.get("after") if t else None))
@@ -166,7 +169,9 @@ def show_check(script):
                                      f"(story_item \"item\"/\"shape\"/\"picture\", toybox \"contents\"...)")
             else:
                 shown.append(t)
-        shown_keys = {t["key"] for t in shown} | set(char_keys)
+        card_idx = {t["index"] for t in shown}      # a counting card's things / a teaching apple come with their card
+        shown_keys = {t["key"] for t in shown} | set(char_keys) | {t["key"] for t in things if t.get("with_card")
+                                                                     and t["index"] in card_idx}
         shown_quals = set().union(*[t["quals"] for t in shown]) if shown else set()
         feats = CAT.SET_FEATURES.get(st.get("set", ""), {})
         spot = (st.get("host") or st.get("bibi") or {}).get("spot", "center")
@@ -350,10 +355,10 @@ HOST_VERBS = [
     (r"\bpeeks?\b|\bpeeking\b|looks? (inside|into)\b", {"peek"}),
     (r"\bjumps?\b|\bjumping\b", {"jump"}),
     (r"\btiptoes?\b|\btip-?toe", {"tiptoe"}),
-    (r"\bgives?\b|\bhands? (it|the|her|his)\b", {"give"}),
+    (r"\bgives?\b|\bhands? (it|the|her|his)\b", {"give", "bring"}),
     (r"\bdances?\b|\bdancing\b", {"dance"}),
     (r"\bhops?\b|\bhopping\b", {"hop", "jump"}),
-    (r"\bwalks?\b|\bwalking\b", {"walk", "hop", "tiptoe"}),
+    (r"\bwalks?\b|\bwalking\b", {"walk", "hop", "tiptoe", "bring"}),
     (r"\bholds? up\b|\bshows?\b", {"hold_up", "point", "give"}),
 ]
 
@@ -388,6 +393,10 @@ def verb_check(script):
 
 def all_checks(script, video_dir=None):
     """-> (issues, facts) for a kids STORY_ADVENTURE script (used before the build and by the review)."""
+    import copy
+    from engine import counting
+    script = copy.deepcopy(script)
+    counting.expand(script)              # "count": {"n", "thing"} -> the counting card the engine will place
     si, rep = show_check(script)
     ai, af = action_check(script)
     ai = ai + verb_check(script)
@@ -396,8 +405,11 @@ def all_checks(script, video_dir=None):
     from engine import capabilities, narration_check
     ci = capabilities.check(script)                                     # the engine can stage every scene
     ni = narration_check.check(script, CAT.script_cast(script))         # natural narration + letter/sound lessons
-    return si + ai + ti + mi + ci + ni, dict(show=rep, action=af, show_issues=si, action_issues=ai, text_issues=ti,
-                                             metadata_issues=mi, capability_issues=ci, narration_issues=ni)
+    ki = counting.check(script)                                         # spoken counts = card = things on stage
+    ei = capabilities.event_check(script)                               # every action / feeling / event is stageable
+    return si + ai + ti + mi + ci + ni + ki + ei, dict(show=rep, action=af, show_issues=si, action_issues=ai,
+                                                       text_issues=ti, metadata_issues=mi, capability_issues=ci,
+                                                       narration_issues=ni, count_issues=ki, event_issues=ei)
 
 
 if __name__ == "__main__":

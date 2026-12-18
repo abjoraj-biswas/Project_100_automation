@@ -1,7 +1,8 @@
 """A grown-up who goes along on outings (3D stage prop "grownup"). Spec: {"name": "grownup", "who": "mama_bunny", "dx": 0.55, "dy": 0.04, "move": "idle"}
 who: mama_bunny (Bibi's mum: a tall white bunny in a lavender dress with a white apron, kids-cartoon) | grandpa_owl
 (Hoot's grandpa: a tall brown owl in a green cardigan, kids-education). ~1.0 m tall (clearly bigger than the host),
-standing beside the host at host + (dx, dy) m, facing the camera. move: idle | wave | look_up (head back, pointing up) | hold_paw (her near arm reaches
+standing beside the host at host + (dx, dy) m, facing the camera. move: idle | wave | smile (a big open grin grows, happy head tilt) | hug (stands close, her arm round the child's
+shoulders, big grin; set by the engine when the host hugs her) | look_up (head back, pointing up) | hold_paw (her near arm reaches
 down to the host's nearest paw: use a calm host action such as idle, nod or hello_wave). Use it in every scene away
 from home (beach, park, farm, rainy_street, bakery, library) so a grown-up is SHOWN with the child."""
 import math
@@ -20,6 +21,8 @@ def build(ctx, spec):
         spec = dict(spec, move="idle")      # the host needs its paws (reach, hold_up, point, jump...): she lets go
     if spec.get("move") == "hold_paw":      # holding the paw: close enough for a natural arm
         dx = max(-0.45, min(0.45, dx)) if abs(dx) > 0.3 else (0.38 if dx >= 0 else -0.38)
+    if spec.get("move") == "hug":           # hugging the child: right beside it
+        dx = 0.44 if dx >= 0 else -0.44
     x, y = hx + dx, hy + spec.get("dy", 0.04)
     if spec.get("move") == "hold_paw":      # she walks along with the host: placed where the host is at mid-scene
         off = ctx.get("host_offset", lambda t: (0.0, 0.0))
@@ -83,6 +86,20 @@ def build(ctx, spec):
             ell(f"smile{i}", (0.009, 0.007, 0.007), ink, (a * 0.028, -0.138, -0.055 + 0.013 * a * a), 0.0, head)
         ell("bow", (0.05, 0.02, 0.03), cloth, (0.0, 0.02, 0.15), 0.003, head)
 
+    if move in ("smile", "hug"):      # a big open grin grows under the nose / beak, the cheeks round up (animate)
+        bpy = ctx["bpy"]
+        gm = C.mat("Prop_GrownGrin", (110, 45, 60), 0.6, 0.1); tm = C.mat("Prop_GrownTongue", (255, 130, 150), 0.6, 0.1)
+        zc = -0.085 if who == "grandpa_owl" else -0.06
+        yc = -0.165 if who == "grandpa_owl" else -0.142
+        grin = P["grin"] = C.empty("Prop_GrownGrinRoot", col, (0, yc, zc + 0.012), parent=head)
+        for nm_, m_, sx, sz, dz, dy in (("GrinMouth", gm, 0.042, 0.03, 0.0, 0.0), ("GrinTongue", tm, 0.022, 0.014, -0.014, -0.002)):
+            pts = [(sx * math.cos(math.pi * i / 16), -sz * math.sin(math.pi * i / 16) + dz) for i in range(17)]
+            n_ = len(pts); verts = [(a, dy - 0.002, b) for a, b in pts] + [(a, dy + 0.002, b) for a, b in pts]
+            faces = [list(range(n_)), list(range(2 * n_ - 1, n_ - 1, -1))] + [[i, i + n_, (i + 1) % n_ + n_, (i + 1) % n_] for i in range(n_)]
+            me = bpy.data.meshes.new("Prop_Grown" + nm_); me.from_pydata(verts, [], faces); me.materials.append(m_)
+            ob = bpy.data.objects.new("Prop_Grown" + nm_, me); col.objects.link(ob); ob.parent = grin
+            ob.visible_shadow = False
+
     def arm(name, a, b):     # a, b in the grown-up's own (unscaled) space
         P[name] = C.limb("Prop_Grown_" + name, col, a, b, 0.048, cloth if who == "mama_bunny" else fur, outline=0.004,
                          parent=root)
@@ -107,6 +124,16 @@ def build(ctx, spec):
         P["upper"] = C.limb("Prop_GrownUpper", col, near, elbow, 0.048, cloth if who == "mama_bunny" else fur,
                             outline=0.004, parent=root)
         arm("fore", elbow, tip)
+    elif move == "hug":         # her near arm round the child's shoulders, the paw on its far shoulder
+        bpy = ctx["bpy"]; sc_ = bpy.context.scene
+        sc_.frame_set(max(1, int(ctx["n"] * 0.7))); bpy.context.view_layer.update()
+        hp_ = ctx["rig"]["Bibi"].matrix_world.translation.copy()
+        tip = V((hp_.x - side * 0.15, hp_.y - 0.09, hz * 0.68))      # on the far shoulder, in front, under the face
+        tip = (tip - V((x, y, 0))) / k
+        elbow = (near + tip) * 0.5 + V((0, -0.04, 0.08))
+        P["upper"] = C.limb("Prop_GrownUpper", col, near, elbow, 0.048, cloth if who == "mama_bunny" else fur,
+                            outline=0.004, parent=root)
+        arm("fore", elbow, tip)
     elif move == "look_up":     # the arm on the host's side raised high, pointing up
         arm("armNear", near, near + V((-side * 0.19, -0.09, 0.38)))
     else:
@@ -123,7 +150,7 @@ def animate(P, t, ctx, spec):
     if P["_move"] == "hold_paw" and "host_offset" in ctx:   # walks along: same offset as the host, relative to mid-scene
         o, m = ctx["host_offset"](t), ctx["host_offset"]((ctx["n"] // 2 - 1) / ctx["fps"])
         P["root"].location = (P["_xy"][0] + o[0] - m[0], P["_xy"][1] + o[1] - m[1], 0)
-    tilt = -side * 9 if P["_move"] == "hold_paw" else 0          # looks down towards the child
+    tilt = -side * 9 if P["_move"] in ("hold_paw", "hug") else 0          # looks down towards the child
     P["head"].rotation_euler = (D(3 * math.sin(t * 1.8) + (6 if P["_move"] == "hold_paw" else 0)),
                                 D(2 * math.sin(t * 1.2)), D(tilt))
     if P["_move"] == "look_up":     # head tipped back and turned towards what is up there
@@ -131,5 +158,9 @@ def animate(P, t, ctx, spec):
     blink = (t % 3.6) > 3.6 - 0.13
     for s in (-1, 1):
         P[f"eye{s}"].scale = (1, 1, 0.15 if blink else 1.0)
+    if "grin" in P:       # smile: closed -> open grin over ~0.5 s, a happy head tilt
+        g = max(0.0, min(1.0, (t - 0.2) / 0.5)); g = g * g * (3 - 2 * g)
+        P["grin"].scale = (max(0.001, 0.4 + 0.6 * g) if g > 0 else 0.001, 1, max(0.001, g))
+        P["head"].rotation_euler = (D(-4 * g), D(-side * 8 * g), D(2 * math.sin(t * 1.2)))
     if "wavepivot" in P:
         P["wavepivot"].rotation_euler = (0, D(side * 18 * math.sin(t * 6.5)), 0)

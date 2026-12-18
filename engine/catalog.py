@@ -68,7 +68,13 @@ ITEMS = {
     "party_things": ("party things", []),
     "picnic_blanket": ("a picnic blanket", ["picnic", "blanket"]),
     "loose_toy": ("a toy", ["toy", "toys", "ball"]),
+    "kid_door": ("a bright little round-topped front door with a round window", ["door", "front door"]),
+    "apple": ("apples (on a counting card)", ["apple", "apples"]),
+    "fish": ("little fish (on a counting card)", ["fish", "fishes"]),
+    "block": ("toy blocks (on a counting card)", ["block", "blocks"]),
 }
+COUNT_KEYS = {"duck": "duck", "cookie": "cookies", "balloon": "balloons", "flower": "thirsty_flower", "ball": "loose_toy",
+              "apple": "apple", "star": "star", "heart": "heart", "block": "block", "fish": "fish"}
 ATMOSPHERE = {"sparkles", "rain", "floating_stars", "music_notes", "zzz", "dusk_sky", "night_dim", "lantern_parade",
               "splash", "bubbles", "foam", "suds", "drop_icon"}   # never counted as a framed subject
 
@@ -101,11 +107,11 @@ HOST_NAMES = {"bibi": "Bibi", "hoot": "Hoot", "pip": "Pip", "luna": "Luna", "til
 ACTIVE_ACTIONS = {"walk", "run", "tiptoe", "jump", "hop", "reach", "pick_up", "hold_up", "open_lid", "peek", "give",
                   "point", "read", "carry", "pour", "clap", "dance", "look_far", "look_around", "explain", "open_door",
                   "eat", "brush_teeth", "wet_hands", "rub_hands", "press_soap", "pat_dry", "show_paws", "flap", "hug",
-                  "snack_wave"}
+                  "snack_wave", "knock", "bring", "giggle", "laugh"}
 PASSIVE_ACTIONS = {"idle", "wave", "hello_wave", "nod", "think", "listen", "cheer", "arms_up", "gasp", "yawn",
-                   "sleepy_sway", "freeze", "hide", "umbrella"}
+                   "sleepy_sway", "freeze", "hide", "umbrella", "smile"}
 INTERACT_ACTIONS = {"reach", "pick_up", "hold_up", "open_lid", "peek", "give", "point", "read", "carry", "pour", "eat",
-                    "show_paws", "snack_wave", "brush_teeth", "open_door"}
+                    "show_paws", "snack_wave", "brush_teeth", "open_door", "knock", "bring"}
 
 
 def channel_cast(channel):
@@ -187,6 +193,21 @@ def staged(stage):
             it = p.get("item", "circle")
             out.append(dict(key="shape_card", quals={it} if it in SHAPES else set(), kind="item", index=i, near=near,
                             label=f"shape_card:{it}"))
+        elif n == "count_card" and p.get("mode") != "line":
+            th = p.get("thing", "apple")
+            out.append(dict(key="count_card", quals={th} | ({"star"} if th == "star" else set()), kind="item", index=i,
+                            near=near, label=f"count_card:{th}", n=p.get("n")))
+            # the counted things are shown by the card itself ("seven ducks" needs no duck friend on stage)
+            out.append(dict(key=COUNT_KEYS.get(th, th), quals=set(), kind="item", index=i, near=near,
+                            label=f"count_card:{th}", sub=True, with_card=True))
+        elif n == "abc_item":
+            it = p.get("item", "letter")
+            out.append(dict(key="abc_item", quals=set(), kind="item", index=i, near=near, label=f"abc_item:{it}"))
+            if it != "letter":   # "A is for apple": the teaching apple / ball / balloon / book shows that word
+                out.append(dict(key={"balloon": "balloons", "ball": "loose_toy"}.get(it, it), quals=set(), kind="item",
+                                index=i, near=near, label=f"abc_item:{it}", sub=True, with_card=True))
+        elif n == "kid_door":
+            out.append(dict(key="kid_door", quals=set(), kind="item", index=i, near=near, label="kid_door"))
         elif n in ATMOSPHERE:
             out.append(dict(key=n, quals={"star"} if n in ("floating_stars",) else set(), kind="atmosphere", index=i,
                             near=False, label=n))

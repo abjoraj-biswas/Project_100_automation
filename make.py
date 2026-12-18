@@ -549,8 +549,12 @@ things that are on its stage AND in its "shows" block ({{"characters": [...], "i
 things come from the asset catalogue in engine/API.md (story_item: cookie_jar, note, book, key, cake, gift_box, box,
 window, tiles, tray; toybox "contents"; party_things...). Either put the thing on the stage (and in shows) or change the
 words. Every scene needs a visible host action (walk, reach, pick_up, hold_up, open_lid, peek, point, jump, give,
-read, tiptoe...); at least half the scenes the host uses a thing (shows.uses). One third-person narrator; no "What
-happens next?". Set "payoff" and show it in the last scene. Then run `python3 -m engine.story_rules {video_dir}` until
+read, tiptoe, knock, bring...); at least half the scenes the host uses a thing (shows.uses). Every action, feeling and
+event a line names must be one its stage shows (engine/API.md "Words the narration may use only when the stage shows
+them": knock + kid_door, giggle / laugh / smile, a friend's or grown-up's move): rewrite exactly the lines named above,
+by adding what shows it or by changing the words. Counting scenes: only "count": {{"n": N, "thing": "..."}} (the engine
+places the card; never a count_card prop) and the spoken numbers and things match it. One third-person narrator; no
+"What happens next?". Set "payoff" and show it in the last scene. Then run `python3 -m engine.story_rules {video_dir}` until
 it prints no issues and `python3 -m engine.history check {video_dir}` once. No preview. Stop with `ISSUES: [...]`."""
 
 STAGE_PROMPT = """REWRITE (staging) for {video_dir} (before any render; follow CLAUDE.md "Kids: CREATE" and engine/API.md

@@ -135,8 +135,23 @@ Rules:
   never a trail of carrots on the floor), the things that open, the floating cards and the characters' moves. A scene
   that asks for anything else goes back to REWRITE before any render, and so does a scene the staging precheck
   (Blender, before the render) cannot fix.
-- **Readable actions**: reach, point, pick_up, open_lid, read and give hold their key pose >= 0.5 s (measured in the
-  staging precheck): start the action early in the scene and do not schedule the next action within 0.5 s of it.
+- **Readable actions**: reach, point, pick_up, open_lid, read, give and bring hold their key pose >= 0.5 s (measured
+  in the staging precheck): start the action early in the scene and do not schedule the next action within 0.5 s of it.
+- **Kid actions are shown, not just said**: knock (host action knock beside a `kid_door`: three taps with a soft
+  knock sound, the door shakes; `open_at` opens it for a visitor), giggle / laugh (body bounce, happy face, giggle
+  sound), smile (a closed mouth turns into a big grin; a grown-up's move `smile`), wave, nod, clap, hug (steps into
+  the friend beside the host), give / bring (the thing in the host's paw, a story_item `place: hand`, visibly moves
+  over to the friend beside the host; bring walks it over first). Every action, feeling and event a line names must
+  be one the stage shows (engine/API.md "Words the narration may use only when the stage shows them"): no sad,
+  worried or crying faces, no swimming, climbing, sneezing or falling. Logic: a thing that is "brought" is in the
+  paw and arrives with bring / carry, never already standing there; a friend that "arrives" enters in that scene.
+  The script check sends any such line back to REWRITE before anything renders.
+- **Counting is built by code** (kids-education number lessons): a counting scene writes only
+  `"count": {"n": 7, "thing": "duck"}` (n 1-20; things: apple, ball, balloon, block, cookie, duck, fish, flower,
+  heart, star). The engine places the card: the big number and exactly n things in even rows, on a white card beside
+  the host, sized so the number (two digits too) reads on a phone (checked in the staging precheck). The spoken
+  numbers and things match it exactly ("seven ducks"; counting aloud ends on 7), checked before anything renders;
+  never place a count_card by hand and never say a number of things the stage does not show.
 - **Framing (9:16)**: main characters fully inside the frame (no cut by the side edges except a deliberate close-up),
   heads never cropped at the top, every shot shows the subject of its narration, no eyes-only close-ups; captions and
   bubbles never cover a face.
