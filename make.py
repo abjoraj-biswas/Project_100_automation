@@ -852,7 +852,13 @@ def finish_execution(a, c, exec_dir, n, made, results, stop, t0):
             FREED["bytes"] += cache_clean.sweep_auto()
         except Exception as e:
             print(f"[cache] sweep skipped: {type(e).__name__}: {e}", flush=True)
-    print(f"[cache] frame-cache cleanup freed {FREED['bytes'] / 1e9:.2f} GB in this run", flush=True)
+    try:
+        from engine import cache_clean
+        cache_total = cache_clean.total_bytes()
+    except Exception:
+        cache_total = 0
+    print(f"[cache] frame-cache cleanup freed {FREED['bytes'] / 1e9:.2f} GB in this run; all frame caches now "
+          f"{cache_total / 1e9:.2f} GB (cap {20:.0f} GB)", flush=True)
     print(f"[exec] {a.channel}: {made}/{n} videos made in {len(results)} run(s), {ver} verified ({ready} in "
           f"{exec_dir}/ready/{a.channel}), {needs} need review, ${cost:.2f}, {row['minutes']} min; stop: {stop}", flush=True)
     print(json.dumps(dict(channel=a.channel, ok=not all_crashed and made >= n, requested=n, videos_made=made, verified=ver,
@@ -1616,7 +1622,17 @@ def make_video(cfg, a, c, lock, teaser=False):
         if note:
             log("make", "tags-fallback", video=video_dir, note=note)
         # ---- FINISH + VERIFY
+        # Claude's own guesses after a fix ("the review may still not read it") are not findings: the final review
+        # re-checks every scene itself, so for kids stories they are kept as notes in status.json, not as failures
+        notes = []
+        if c.get("kind") == "story" and c.get("format") != "horror":
+            spec_re = re.compile(r"\b(may|might|could)\b|not (yet )?(visually )?verified|not (yet )?measured|slightly", re.I)
+            notes = [x for x in visual if spec_re.search(x)]
+            visual = [x for x in visual if not spec_re.search(x)]
         st = finish(video_dir, visual)
+        if notes:
+            st["fix_notes"] = notes
+            json.dump(st, open(os.path.join(vd, "status.json"), "w"), indent=1, ensure_ascii=False)
         try:
             g = story_verify.gate(vd)
             costs.append(("VERIFY", g.get("verify_cost_usd", 0.0)))

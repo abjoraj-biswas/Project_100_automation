@@ -283,6 +283,14 @@ def text_check(script):
         if m:
             issues.append(f"scene {sc.get('id')}: narrator says '{m.group(0)}' (one third-person narrator: \"Hoot and "
                           f"Grandpa Owl look\"; a character's own words go in \"quotes\" or the bubble)")
+    sc1 = (script.get("scenes") or [None])[0]
+    if sc1 and (script.get("template") or "").upper() == "STORY_ADVENTURE" and len(script.get("scenes")) > 1:
+        rate = 0.36 if str(script.get("character") or "").lower().startswith("hoot") else 0.44
+        words = len(re.findall(r"[A-Za-z0-9']+", sc1.get("narration", "")))
+        need = 5 if rate < 0.4 else 4
+        if words < need:       # the engine pads scene 1 by at most ~0.5 s (no pause over 1 s): 2.5 s needs the words
+            issues.append(f"scene 1: '{sc1.get('narration', '')}' is {words} words: scene 1 must last >= 2.5 s so its "
+                          f"action reads; use a {need}-5 word mystery line (still <= 5 words)")
     for f in ("hook_title", "caption"):
         m = TEMPLATE_PHRASES.search(str(script.get(f) or ""))
         if m:

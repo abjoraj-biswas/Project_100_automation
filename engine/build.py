@@ -42,6 +42,7 @@ SR = 48000
 LEAD, TAIL, END_TAIL = 0.45, 0.65, 1.4
 # STORY_ADVENTURE pacing (docs/style-guide.md): 45-60 s, no silence over 1 s anywhere, a new shot every 2-4 s
 SA_LEAD, SA_TAIL, SA_END_TAIL, SA_MAX_HOLD = 0.12, 0.33, 1.0, 0.35
+SCENE1_MIN = 2.5      # s: STORY_ADVENTURE scene 1 lasts at least this long so its action reads
 
 
 def pacing(script):
@@ -765,6 +766,9 @@ def host_of(script):
         return "bibi"
 
 
+LESSON_ITEM = {"v": None}   # the script's lesson_item (set by build() before the scenes render)
+
+
 def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0):
     """Render one scene's `stage` block with headless Blender into .work/blender/ (cached by content).
     Returns the frame folder; raises on any failure so the caller can fall back to 2D."""
@@ -782,6 +786,8 @@ def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0):
         data["portrait"] = True
         from engine import catalog   # who/what must be fully in frame (show, don't tell); framing.json comes back
         data["subjects"] = catalog.framed_subjects(st, sc.get("shows"))
+        if LESSON_ITEM.get("v"):    # kids-education: shots of the lesson item keep a normal lens (no stretched shapes)
+            data["lesson_item"] = LESSON_ITEM["v"]
         if hook_s > 0.05:   # scene 1 under the hook title: Blender keeps the heads below it
             data["hook_s"] = round(hook_s, 2)
     if host != "bibi":  # keeps Bibi cache keys as before
@@ -957,6 +963,8 @@ def voice_and_captions(video_dir, script):
     for k, sc in enumerate(script["scenes"]):
         a = read_wav(clips[sc["id"]]); last = k == len(script["scenes"]) - 1
         dur = lead_ + len(a) / SR + (end_tail_ if last else tail_) + sc.get("hold", 0.0)
+        if k == 0 and not last and (script.get("template") or "").upper() == "STORY_ADVENTURE" and dur < SCENE1_MIN:
+            dur += min(SCENE1_MIN - dur, max(0.0, 0.95 - tail_ - lead_))   # its action reads; no pause over 1 s
         segs.append(dict(id=sc["id"], start=t0, dur=dur, vstart=t0 + lead_, vend=t0 + lead_ + len(a) / SR, _a=a))
         t0 += dur
     total = t0; n = int(round(total * SR))
@@ -987,6 +995,7 @@ def voice_and_captions(video_dir, script):
 
 def build(video_dir, script, mod, renderer="2d"):
     configure(script)
+    LESSON_ITEM["v"] = str(script.get("lesson_item") or "").strip().lower() or None
     segs, total, wav_mix, cues = voice_and_captions(video_dir, script)
     src = render_sources(video_dir, script, segs, renderer)
     out = os.path.join(video_dir, "final.mp4")

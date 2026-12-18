@@ -430,6 +430,13 @@ def framing_check(video_dir, script, segs):
                 b = "top" if any(x["label"] == lab and x.get("box") and x["box"][1] < 0 for r in rows for x in r["subjects"]) else "side"
                 out.append(f"framing: scene {sid}: {('host' if lab == 'host' else lab)} cut off by the frame {b} for "
                            f"{len(ts) * 3 / 24:.1f}s (from {min(ts):.1f}s)")
+        for sh in shots:    # a wide lens stretches shapes near the frame edge (a circle turns into an oval)
+            ln = sh.get("lens")
+            if isinstance(ln, (int, float)) and ln < 23.5 and (sh.get("lesson") or sh.get("shot") in
+                                                                ("close", "medium", "extreme_close", "over_shoulder")):
+                what = "the lesson item" if sh.get("lesson") else f"a {sh.get('shot')} shot"
+                out.append(f"lens: scene {sid}: shot at {sh.get('at', 0)}s uses a {ln:.0f} mm lens on {what} (wider than "
+                           f"24 mm distorts it: move the props nearer the host instead)")
         hid = {}
         for r in rows:      # in frame but behind scenery (measured by ray casts in Blender)
             for x in r["subjects"]:
@@ -546,7 +553,7 @@ SCENE_VISION_SYSTEM = (
     "problem: \"major\" = a child would notice the picture does not match the words or cannot see the subject: a "
     "named thing/character/shape is missing or is something else (a star where it says square, a closed box that "
     "should be open, a key nowhere), a frame with no subject (empty sky or floor), a main character cut by the frame "
-    "edge or a head cropped, a caption or bubble over a face, an extra character; \"minor\" = everything else (a "
+    "edge or a head cropped, a caption or bubble over a face, an extra character, a lesson shape that looks distorted (a circle that looks oval or stretched, a square that looks like a rectangle); \"minor\" = everything else (a "
     "mood or look-direction that does not quite read, a clothing detail, empty floor below the characters, background "
     "cut at the edge). Answer ONLY with JSON: {\"required\": [{\"what\": \"<as listed>\", \"visible\": "
     "true|false, \"frames\": [\"A\"], \"note\": \"<short>\"}], \"action_visible\": true|false, \"unexpected_characters\": "

@@ -177,7 +177,7 @@ allowed template only when the topic clearly asks for it.
    friends and props within ~0.5 m of the host (a vertical frame is narrow; the engine widens a shot until every
    subject is whole, so a wide spread makes everyone small); in scenes.py you may set a scene's `"frame_x"` (0..1) in script.json to centre the 2D crop.
    **STORY_ADVENTURE shape (the review fails it otherwise):** a **45-60 s** vertical Short (hard max 60 s; ~14 scenes of
-   6-9 words: ~105 words for Bibi, ~125 for Hoot); 12-20 scenes; mystery said in scene 1 in ≤ 5 words, starting with it, no "Oh!" first (within 2 s; hook_title = that question); at
+   6-9 words: ~105 words for Bibi, ~125 for Hoot); 12-20 scenes; mystery said in scene 1 in 4-5 words (Hoot: exactly 5), starting with it, no "Oh!" first (within 2 s; hook_title = that question; scene 1 lasts ≥ 2.5 s and its host action, e.g. point/peek/reach/hold_up, is already in full pose on the first frame); floating teaching cards / lesson props stay ≤ 0.95 m high near the characters (higher forces a wide lens that stretches shapes); at
    least **3 different sets** (`stage.set`, from the prompt's home sets); 2-3 surprise scenes (never say "what
    happens next"); a warm reveal of the payoff; a last scene with a one-line lesson and a question to the child,
    spoken over the payoff. **No pause over 1 s**: no `hold`

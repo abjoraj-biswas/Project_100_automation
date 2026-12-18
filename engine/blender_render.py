@@ -371,7 +371,9 @@ def key_bibi(B, spot, stage, n, fps):
             break
     HOST_PATH.clear()
     for f in range(1, n + 1):
-        t = (f - 1) / fps; p = action_at(acts, t)
+        t = (f - 1) / fps
+        t_act = t + (1.0 if SCENE_ID == 1 and START_NOW & set(HOST_ACTIONS) else 0.0)   # scene 1: no ease-in
+        p = action_at(acts, t_act)
         k = (f - 1) / max(1, n - 1)
         px, py = (x + (to[0] - x) * k, y + (to[1] - y) * k) if to else (x, y)
         root.location = (px + p.get("travel", 0.0), py, lift + p["bob"])
@@ -1257,6 +1259,14 @@ HEADROOM = 0.06     # tolerance below the wanted top of the subjects
 HEAD_TOP = 0.80     # subjects' top (ears) at ~80 % height: faces stay above the caption band
 HOOK_FRAMES = 0     # scene 1: frames under the hook title (from scene.json "hook_s")
 LENS_MIN = 12.0     # mm: the solver never widens past this (wider = fisheye, then nothing)
+LENS_NORMAL = 24.0  # mm: close / medium shots and every shot of a lesson scene never go wider (wide lenses stretch a
+                    # circle near the frame edge into an oval): the camera steps back instead
+LESSON_PROPS = {"shape_card", "count_card", "abc_item", "day_card", "week_calendar", "rainbow_card", "size_show",
+                "sock_card"}
+LESSON_Z_MAX = 0.95  # m: floating teaching cards stay near the characters (a card above the heads forces a wide lens)
+LESSON_SCENE = False  # set per scene: a lesson prop (or the script's lesson item) is on the stage
+SCENE_ID = None       # set per scene (scene 1: the host's action is already in full pose on the first frame)
+START_NOW = {"point", "peek", "reach", "hold_up", "explain", "read", "open_lid", "pick_up", "give"}
 FACE_LOW = 0.335    # faces end above this height (camera 0..1 from the bottom): the caption band is below
 HOOK_TOP = 0.66     # ...where the subjects' top stays below the hook title (top third)
 
@@ -1368,6 +1378,10 @@ def _solve_shot(sc, cam, spec, plan, f0, f1, fps):
     (scene 1's first seconds), low enough to stay below it. Steps are damped (subjects stand nearer than the aim
     point, so a full step overshoots); after 4 steps that still do not fit, the lens also widens."""
     loc0, target, lens = plan
+    lmin = LENS_NORMAL if (LESSON_SCENE or spec.get("shot", "wide") in ("close", "medium", "extreme_close", "over_shoulder")) \
+        else LENS_MIN
+    if lens < lmin:          # keep the framing: step the camera back instead of a wide lens
+        loc0 = target - (target - loc0) * (lmin / lens); lens = lmin
     q = min(f1, f0 + int(QUICK * fps) + 2)
     # every 4th frame: a moving thing (a rolling ball, a friend walking in) must stay whole all through the shot
     frames = sorted({f0, q, (f0 + f1) // 2, f1} | set(range(f0, f1 + 1, 4)))
@@ -1419,7 +1433,7 @@ def _solve_shot(sc, cam, spec, plan, f0, f1, fps):
                     dz = -0.8 * min(FACE_LOW - fl + 0.01, room) * dist * 36 / lens
                     target = target + up * dz
                 else:
-                    lens = max(LENS_MIN, lens * 0.9)
+                    lens = max(lmin, lens * 0.9)
                 log["steps"] = it + 1; log["face_low"] = round(fl, 3)
                 continue
             # a close shot framed on the host may leave a friend half in the picture (cut by the edge or the top):
@@ -1435,12 +1449,13 @@ def _solve_shot(sc, cam, spec, plan, f0, f1, fps):
         if fits:
             break
         log["steps"] = it + 1
-        if lens <= LENS_MIN + 0.05:
-            # the widest lens still does not fit: a push-in / zoom keeps closing in -> hold the shot still; then step back
+        if lens <= lmin + 0.05:
+            # the widest allowed lens still does not fit: a push-in / zoom keeps closing in -> hold the shot still;
+            # then step back (more often for a normal-lens shot: it must never widen)
             if spec.get("move") in ("push_in", "quick_zoom", "pull_out", "quick_zoom_out"):
                 log["move_dropped"] = spec.get("move"); spec["move"] = "static"
                 continue
-            if log.get("backed_off", 0) < 3:
+            if log.get("backed_off", 0) < (10 if lmin > LENS_MIN else 3):
                 fwd = (target - loc0).normalized(); loc0 = loc0 - fwd * 0.3
                 log["backed_off"] = log.get("backed_off", 0) + 1
                 continue
@@ -1464,8 +1479,8 @@ def _solve_shot(sc, cam, spec, plan, f0, f1, fps):
         # pan / tilt by re-aiming only: moving the camera could put it inside scenery (a bush, a wall) that
         # hides the subjects although they project inside the frame
         target = target + right * (0.8 * dx) + up * (0.8 * dz)
-        lens = max(LENS_MIN, lens * zoom) if zoom < 0.999 else lens
-    log["lens"] = round(lens, 1)
+        lens = max(lmin, lens * zoom) if zoom < 0.999 else lens
+    log["lens"] = round(lens, 1); log["lens_min"] = lmin; log["lesson"] = LESSON_SCENE
     SHOT_LOG.append(log)
     return loc0, target, lens
 
@@ -1623,6 +1638,19 @@ def main():
     shots = camera_shots(stage.get("camera", {}))
     if all(s.get("shot") == "over_shoulder" for s in shots) and "rot" not in stage["bibi"]:
         stage["bibi"] = dict(stage["bibi"], rot=180)   # over-the-shoulder only: the host looks into the set
+    global SCENE_ID, LESSON_SCENE
+    SCENE_ID = data.get("id")
+    lesson = str(data.get("lesson_item") or "").lower()
+    LESSON_SCENE = False
+    for pr in stage.get("props", []):
+        if not isinstance(pr, dict):
+            continue
+        if pr.get("name") in LESSON_PROPS:
+            LESSON_SCENE = True
+            if isinstance(pr.get("z"), (int, float)) and pr["z"] > LESSON_Z_MAX:
+                pr["z"] = LESSON_Z_MAX          # floating teaching cards stay near the characters
+        if lesson and lesson in {str(pr.get(k, "")).lower() for k in ("shape", "picture", "item", "n", "letter")}:
+            LESSON_SCENE = True
     base = key_bibi(B, spot, stage, n, fps)
     sc.frame_start, sc.frame_end = 1, n
     sc.frame_set(max(1, n // 2)); bpy.context.view_layer.update()

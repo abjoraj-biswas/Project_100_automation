@@ -4,7 +4,8 @@ Rules (make.py runs `after_video` at the end of every story video; `python3 make
 rules to the videos already in output/, after a yes):
   - a READY video: deleted once final.mp4 exists, ffprobe reads it (length = status.json length +-1 s; 1080x1920 for a
     Short) and status.json says ok, and the package sits in <video>/ready/;
-  - a NEEDS_REVIEW video keeps its cache (a fix + rebuild reuses the frames) for 7 days, then it is deleted;
+  - a NEEDS_REVIEW video keeps its cache (a fix + rebuild reuses the frames) for 3 days, then it is deleted; and when
+    all caches together pass 20 GB, the oldest needs_review caches are deleted first until they fit;
   - never for a video that is waiting_usage_limit, aborted, failed (no final.mp4), still being built (cache written in
     the last 15 min or the queue lock names it) or run with --keep-cache;
   - only ever the video's own .work/blender: resolved path checked to lie inside output/, no symlink followed (a
@@ -15,7 +16,8 @@ import datetime, json, os, subprocess, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT = os.path.realpath(os.path.join(ROOT, "output"))
-NEEDS_REVIEW_DAYS = 7
+NEEDS_REVIEW_DAYS = 3
+CAP_BYTES = 20e9      # all frame caches together: above this, the oldest needs_review caches go first
 BUSY_S = 15 * 60
 
 
@@ -219,10 +221,43 @@ def candidates(auto_only=False):
     return out
 
 
+def total_bytes():
+    """All frame caches under output/ together."""
+    tot = 0
+    for date in os.listdir(OUTPUT):
+        for vd in _video_dirs(os.path.join(OUTPUT, date)):
+            if os.path.isdir(cache_dir(vd)) and not os.path.islink(cache_dir(vd)):
+                tot += _size(cache_dir(vd))
+    return tot
+
+
+def _video_dirs(dp):
+    if not os.path.isdir(dp) or os.path.basename(dp).startswith("exec_") or os.path.basename(dp) == "history":
+        return []
+    out = []
+    for ch in sorted(os.listdir(dp)):
+        cp = os.path.join(dp, ch)
+        if os.path.isdir(cp) and not ch.startswith("exec_"):
+            out += [os.path.join(cp, v) for v in sorted(os.listdir(cp)) if os.path.isdir(os.path.join(cp, v))]
+    return out
+
+
 def sweep_auto():
-    """End of a run: needs_review caches of videos made with the automatic cleanup, once 7 days old. -> bytes"""
+    """End of a run: (1) needs_review caches of videos made with the automatic cleanup, once 3 days old; (2) while all
+    caches together are over CAP_BYTES, the oldest needs_review caches (never ready/, building, waiting_usage_limit or
+    failed ones). -> bytes freed"""
     freed = 0
-    for vd, ok, why, size in candidates(auto_only=True):
+    rows = candidates(auto_only=True)
+    for vd, ok, why, size in rows:
         if ok and why.startswith("needs_review"):
             freed += clean(vd, why)
+    total = total_bytes()
+    if total > CAP_BYTES:
+        keep = [(os.path.getmtime(os.path.join(vd, "status.json")), vd, why) for vd, ok, why, size in rows
+                if not ok and why.startswith("needs_review") and os.path.isdir(cache_dir(vd))]
+        for _, vd, why in sorted(keep):          # oldest first
+            if total <= CAP_BYTES:
+                break
+            f = clean(vd, f"cache cap {CAP_BYTES / 1e9:.0f} GB: oldest needs_review first ({why})")
+            freed += f; total -= f
     return freed

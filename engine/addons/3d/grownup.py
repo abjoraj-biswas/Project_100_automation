@@ -1,7 +1,7 @@
 """A grown-up who goes along on outings (3D stage prop "grownup"). Spec: {"name": "grownup", "who": "mama_bunny", "dx": 0.55, "dy": 0.04, "move": "idle"}
 who: mama_bunny (Bibi's mum: a tall white bunny in a lavender dress with a white apron, kids-cartoon) | grandpa_owl
 (Hoot's grandpa: a tall brown owl in a green cardigan, kids-education). ~1.0 m tall (clearly bigger than the host),
-standing beside the host at host + (dx, dy) m, facing the camera. move: idle | wave | hold_paw (her near arm reaches
+standing beside the host at host + (dx, dy) m, facing the camera. move: idle | wave | look_up (head back, pointing up) | hold_paw (her near arm reaches
 down to the host's nearest paw: use a calm host action such as idle, nod or hello_wave). Use it in every scene away
 from home (beach, park, farm, rainy_street, bakery, library) so a grown-up is SHOWN with the child."""
 import math
@@ -107,6 +107,8 @@ def build(ctx, spec):
         P["upper"] = C.limb("Prop_GrownUpper", col, near, elbow, 0.048, cloth if who == "mama_bunny" else fur,
                             outline=0.004, parent=root)
         arm("fore", elbow, tip)
+    elif move == "look_up":     # the arm on the host's side raised high, pointing up
+        arm("armNear", near, near + V((-side * 0.19, -0.09, 0.38)))
     else:
         arm("armNear", near, near + V((-side * 0.09, -0.03, -0.24)))
     P["_side"] = side; P["_k"] = k; P["_xy"] = (x, y)
@@ -124,6 +126,8 @@ def animate(P, t, ctx, spec):
     tilt = -side * 9 if P["_move"] == "hold_paw" else 0          # looks down towards the child
     P["head"].rotation_euler = (D(3 * math.sin(t * 1.8) + (6 if P["_move"] == "hold_paw" else 0)),
                                 D(2 * math.sin(t * 1.2)), D(tilt))
+    if P["_move"] == "look_up":     # head tipped back and turned towards what is up there
+        P["head"].rotation_euler = (D(-24), 0, D(-side * 22))
     blink = (t % 3.6) > 3.6 - 0.13
     for s in (-1, 1):
         P[f"eye{s}"].scale = (1, 1, 0.15 if blink else 1.0)

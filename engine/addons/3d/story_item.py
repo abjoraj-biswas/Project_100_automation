@@ -78,6 +78,10 @@ def _picture(C, S, D, col, tag, pic, r, loc, parent):
             out.append(C.ellipsoid(f"Prop_SI_FrogPup{tag}{s}", col, (r * 0.13, 0.01, r * 0.13), k, (x + s * r * 0.45, y - 0.01, z + r * 0.45), parent=parent))
         out.append(C.box(f"Prop_SI_FrogMouth{tag}", col, (r * 0.9, 0.01, r * 0.07), k, (x, y - 0.008, z - r * 0.3), parent=parent))
         return out
+    if pic == "up":   # one big arrow pointing up
+        am = _m(C, "PicUp", (40, 120, 235), 0.4)
+        pts = [(-r * 0.32, -r), (r * 0.32, -r), (r * 0.32, 0.0), (r * 0.85, 0.0), (0.0, r), (-r * 0.85, 0.0), (-r * 0.32, 0.0)]
+        return [S.prism(f"Prop_SI_PicUp{tag}", col, pts, 0.01, am, loc=(x, y - 0.004, z), outline=0.004, parent=parent)]
     if pic == "pencil":   # an empty sheet with a pencil lying across it: drawing paper, nothing drawn yet
         def bar(nm, along, length, m_):
             c, s_ = math.cos(D(35)), math.sin(D(35))
@@ -242,12 +246,12 @@ def build(ctx, spec):
         card = P["card"] = C.empty(f"Prop_SI_NoteCard{tag}", col, (0, 0, 0.12 if place != "hand" else 0.0), parent=body)
         P["paper"] = C.box(f"Prop_SI_Note{tag}", col, (0.24, 0.008, 0.18), paper, (0, 0, 0), bevel=0.003, outline=0.003, parent=card)
         plain = spec.get("lines") is False   # drawing only, centred and large: no fold or "writing" (reads as furniture)
-        if pic not in ("five", "cake") and not plain:
+        if pic not in ("five", "cake", "up") and not plain:
             P["fold"] = C.box(f"Prop_SI_NoteFold{tag}", col, (0.24, 0.004, 0.006), _m(C, "Fold", (225, 215, 195), 0.8), (0, -0.006, 0.0), parent=card)
         # the picture is the point of a note: big and centred-left, the "writing" just two short lines
-        for i, o in enumerate(_picture(C, S, D, col, f"N{tag}", pic, 0.085 if pic == "cake" or plain else 0.075, (0.0 if pic in ("five", "cake") or plain else -0.035, -0.008, 0.0), card)):
+        for i, o in enumerate(_picture(C, S, D, col, f"N{tag}", pic, 0.085 if pic == "cake" or plain else 0.075, (0.0 if pic in ("five", "cake", "up") or plain else -0.035, -0.008, 0.0), card)):
             P[f"pic{i}"] = o
-        for i in range(0 if pic in ("key", "five", "cake") or plain else 2):   # a key drawing fills the note: no "writing" dashes
+        for i in range(0 if pic in ("key", "five", "cake", "up") or plain else 2):   # a key drawing fills the note: no "writing" dashes
             P[f"line{i}"] = C.box(f"Prop_SI_NoteLine{tag}{i}", col, (0.05 - 0.015 * i, 0.006, 0.008), _m(C, "Ink", "ink", 0.5),
                                   (0.08, -0.008, 0.025 - 0.045 * i), parent=card)
         if place == "hand":     # held up to the camera: a bigger card reads at phone size
@@ -278,7 +282,7 @@ def build(ctx, spec):
         P["shaft"] = C.box(f"Prop_SI_KeyShaft{tag}", col, (0.022, 0.016, 0.16), gm, (0, 0, 0), bevel=0.004, outline=0.003, parent=k)
         for i in range(2):
             P[f"tooth{i}"] = C.box(f"Prop_SI_KeyTooth{tag}{i}", col, (0.04, 0.014, 0.018), gm, (0.025, 0, -0.07 + 0.035 * i), outline=0.002, parent=k)
-        for i, o in enumerate(_flat(C, S, D, col, f"K{tag}", shape, 0.06, 0.02, gm, (0, 0, 0.135), k)):
+        for i, o in enumerate(_flat(C, S, D, col, f"K{tag}", shape, 0.06, 0.02, gm, (0, 0, 0.11), k)):   # the shaft runs into the head
             P[f"head{i}"] = o
         P["glint"] = C.ellipsoid(f"Prop_SI_KeyGlint{tag}", col, (0.015, 0.006, 0.015), _m(C, "Glint", "white", 0.2, emit=1.5),
                                  (0.03, -0.02, 0.16), parent=k)
@@ -418,7 +422,8 @@ def build(ctx, spec):
         if place == "hand":
             hand = ctx["hand"]("R"); hw = hand.matrix_world.copy()
             off = {"key": (0.0, -0.05, 0.05), "note": (0.0, 0.03, 0.075)}.get(item, (0.0, -0.05, 0.03))
-            wpos = hw.translation + ctx["Vector"](off) + ctx["Vector"]((float(spec.get("shift", 0.0)), -float(spec.get("front", 0.0)), float(spec.get("lift", 0.0))))   # shift / lift / front: off the face, paw shown
+            cl = lambda k, m: max(-m, min(m, float(spec.get(k, 0.0) or 0.0)))   # small nudges only: a held thing
+            wpos = hw.translation + ctx["Vector"](off) + ctx["Vector"]((cl("shift", 0.05), -cl("front", 0.06), cl("lift", 0.04)))   # stays IN the paw (no gap)   # shift / lift / front: off the face, paw shown
             if spec.get("give_to"):   # handed over: not parented, animate() moves it from the paw to the friend
                 g = spec["give_to"]
                 P["_give"] = (hx + g["dx"], hy + g["dy"], g["z"])
@@ -491,6 +496,12 @@ def animate(P, t, ctx, spec):
             off_jar = t >= 0.25
             P["lid"].scale = (0.001,) * 3 if off_jar else (1, 1, 1)
             P["held"].scale = (1, 1, 1) if off_jar else (0.001,) * 3
+    elif "lid" in P and spec.get("pop"):   # pops open: the lid leaps off, up and to the side, and hangs there tipped
+        if "_lid" not in P:
+            P["_lid"] = tuple(P["lid"].location)
+        lx, ly, lz = P["_lid"]
+        P["lid"].location = (lx + 0.2 * o, ly, lz + 0.32 * o + 0.012 * math.sin(t * 4.0) * o)
+        P["lid"].rotation_euler = (0, D(38 * o), 0)
     elif "lid" in P:
         P["lid"].rotation_euler = (D(-105 * o), 0, 0)    # hinged at the back: swings up and away
         if "held" in P:     # on the box for a moment, then in the raised paw
