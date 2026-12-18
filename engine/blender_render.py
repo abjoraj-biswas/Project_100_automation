@@ -2023,9 +2023,20 @@ def staging_precheck(sc, cam, stage, ctx, n, fps):
                     tp = fix.setdefault("props", {}).get(str(TARGET["index"]))
                     dx, dy = tp if tp else (TARGET["dx"], TARGET["dy"])
                     step = min(abs(dx) - 0.28, gap - REACH_GAP * 0.6)
+                    spec_t = stage["props"][TARGET["index"]]
                     if step > 0.02:
                         fix["props"][str(TARGET["index"])] = (round(dx - step * (1 if dx > 0 else -1), 3), round(min(dy, 0.0), 3))
+                    elif not (stage.get("bibi") or {}).get("to"):
+                        # closer sideways would put it inside the host: put the thing where the paw actually is
+                        bx, by = (ctx.get("bibi_xy") or (0.0, 0.0))[:2]
+                        px, py = hp_.x - bx, hp_.y - by
+                        nd = (round(max(0.2, abs(px)) * (1 if px >= 0 else -1), 3), round(max(-0.4, min(0.0, py)), 3))
+                        if abs(nd[0] - dx) > 0.03 or abs(nd[1] - dy) > 0.03:
+                            fix["props"][str(TARGET["index"])] = nd
+                        if act == "pick_up" and spec_t.get("place", "table") == "table" and hp_.z < 0.3:
+                            fix.setdefault("place", {})[str(TARGET["index"])] = "floor"   # the paw picks it up low
             checks.append(row)
+    fix = {k: v for k, v in fix.items() if v}          # an empty fix is no fix: fail clearly instead of retrying
     return dict(ok=not problems, problems=problems, checks=checks, face=FACE_LOG, fix=fix or None)
 
 

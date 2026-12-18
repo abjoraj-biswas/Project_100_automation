@@ -1610,27 +1610,37 @@ def make_video(cfg, a, c, lock, teaser=False):
         # ---- STAGING (kids Shorts in 3D): Blender stages every scene and runs the staging precheck before anything is
         #      rendered; a scene it cannot fix goes back to Claude (REWRITE-STAGE, max STAGE_TRIES), not to the render
         staging_log = []
-        if c.get("kind") == "story" and c.get("format") != "horror" and a.renderer in ("auto", "blender"):
+
+        def stage_scenes(label):
+            """Stage every scene in Blender (nothing rendered); scenes the precheck cannot fix go back to Claude.
+            Runs before the first build and again after every FIX (a FIX changes stages; unchanged scenes are
+            cached, so a re-stage costs seconds)."""
+            nonlocal visual
+            if not (c.get("kind") == "story" and c.get("format") != "horror" and a.renderer in ("auto", "blender")):
+                return
             try:
                 sj = json.load(open(os.path.join(vd, "src", "script.json")))
-                if (sj.get("template") or "").upper() == "STORY_ADVENTURE" and sj.get("renderer", "blender") == "blender":
-                    for attempt in range(STAGE_TRIES + 1):
-                        stg = staging_pass(video_dir, run_log)
-                        fails = (stg or {}).get("failed") or {}
-                        print(f"[staging] {stg.get('checked', 0) if stg else 0} scenes staged, "
-                              f"{stg.get('fixed', 0) if stg else 0} fixed by the precheck, "
-                              f"{len(fails)} cannot be staged" + (f": scenes {', '.join(map(str, fails))}" if fails else ""),
-                              flush=True)
-                        staging_log.append(dict(attempt=attempt + 1, **(stg or {})))
-                        if not stg or not fails or attempt == STAGE_TRIES:
-                            break
-                        sp = STAGE_PROMPT.format(video_dir=video_dir, issues="\n".join(
-                            f"- scene {k}: " + "; ".join(v) for k, v in fails.items()))
-                        _, res = claude_phase(f"REWRITE-STAGE{attempt + 1}", sp, FIX_TURNS, a.model, run_log, video_dir, costs)
-                        visual = reported_issues(res) or visual
+                if (sj.get("template") or "").upper() != "STORY_ADVENTURE" or sj.get("renderer", "blender") != "blender":
+                    return
+                for attempt in range(STAGE_TRIES + 1):
+                    stg = staging_pass(video_dir, run_log)
+                    fails = (stg or {}).get("failed") or {}
+                    print(f"[staging] {stg.get('checked', 0) if stg else 0} scenes staged, "
+                          f"{stg.get('fixed', 0) if stg else 0} fixed by the precheck, "
+                          f"{len(fails)} cannot be staged" + (f": scenes {', '.join(map(str, fails))}" if fails else ""),
+                          flush=True)
+                    staging_log.append(dict(before=label, attempt=attempt + 1, **(stg or {})))
+                    if not stg or not fails or attempt == STAGE_TRIES:
+                        break
+                    sp = STAGE_PROMPT.format(video_dir=video_dir, issues="\n".join(
+                        f"- scene {k}: " + "; ".join(v) for k, v in fails.items()))
+                    _, res = claude_phase(f"REWRITE-STAGE{len(staging_log)}", sp, FIX_TURNS, a.model, run_log, video_dir, costs)
+                    visual = reported_issues(res) or visual
             except Exception as e:
                 log_error("staging", f"{type(e).__name__}: {e}", "skipped (the build still prechecks each scene)",
                           video=video_dir)
+
+        stage_scenes("build 1")
         # ---- BUILD (+ FIX rounds, only for content issues; a crash goes to Claude only if it is in this video's
         #      own code; a temporary one is rebuilt once without Claude)
         retried, rnd = False, 0
@@ -1673,6 +1683,7 @@ def make_video(cfg, a, c, lock, teaser=False):
                                    addons=("\nAdd-ons made for this video: " + ", ".join(add)) if add else "")
             _, res = claude_phase(f"FIX{rnd}", fp, FIX_TURNS, a.model, run_log, video_dir, costs)
             visual = reported_issues(res) or visual
+            stage_scenes(f"build {rnd + 1}")          # the FIX changed stages: stage them again before rendering
         write_script_txt(video_dir)
         note = ensure_tags(video_dir, c)
         if note:

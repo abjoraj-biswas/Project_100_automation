@@ -62,6 +62,40 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
 
 ## Recent tests
 
+### 2026-12-18 round 2: the first runs with the capability, narration, letter-sound and STAGING checks
+**kids-cartoon video3 "Bibi and Button's Soft Knock Hello" → needs_review**
+- 51.1 s, -14.4 LUFS / -1.5 dBTP, 19.9 min, $1.40.
+- 30 Claude calls: CREATE 1, checks 4, SCRIPTFIX 1, REWRITE-STAGE 1, vision 21, FIX 2.
+- Folder: output/2026-12-18/exec_2030/needs_review/kids-cartoon.
+- The script passed the capability/narration checks first time.
+- Staging pass: scene 9 could not be staged (the note 4 % visible, behind Bibi). It went back to Claude
+  (REWRITE-STAGE), and the second staging pass had 14/14 OK. **The automatic rewrite path works.**
+- Final build: 13 scenes in 3D, 10 fixed before the render, 3 passed first time.
+- Failed:
+  - Scene 8 rendered in 2D ("blender failed: exit 0"). Three causes, all fixed since:
+    - A FIX round changed scene 8 after the staging pass, and changed scenes were not staged again.
+      Now make.py stages again after every FIX.
+    - The reach fix stopped at 0.28 m sideways, with the note still 0.23 m from the paw. Now it puts the thing where
+      the paw is (and a low pick_up from a table goes to the floor). Re-staged: fixed in 2 rounds.
+    - An empty fix was retried, and the failure was reported as "exit 0". Now it fails with the real problem.
+  - Scene 2: the tiptoe was not readable (Bibi is already at the jar), and the wide shot ran 3.2 s.
+  - Scenes 12 and 13: "knock, knock" and "giggles" are said, but there is no knock action or door.
+
+**kids-education video6 "Ten Ducks! Count 1 to 10 with Professor Hoot" → needs_review**
+- 55.1 s, -14.4 LUFS / -1.7 dBTP, 25.7 min, $1.43.
+- 41 Claude calls: CREATE 1, checks 4, SCRIPTFIX 1, vision 33, FIX 2.
+- Folder: output/2026-12-18/exec_2004/needs_review/kids-education.
+- The script passed the new checks first time. Staging: 14/14 OK, with 3 scenes fixed by the precheck. No 2D
+  fallbacks.
+- Vision: every named thing and action readable in 13 of 14 scenes.
+- Failed:
+  - **Counting consistency** (no check covers it yet): ducks are counted while the count card shows apples
+    (scenes 2 and 8), and "six, seven" is said with one duck shown.
+  - Scene 14: the "10" is small and far away.
+  - Scene 12: "a duck brought a cake", but the cake is already there.
+  - Dot is in `shows` but never named.
+- A false alarm in the vision check: a second duckling was called "unscripted" although the script has two ducks.
+
 ### 2026-12-18 kids-cartoon video2 "Bibi and Buzzy's Flower Hunt" → needs_review
 - Run on the code from before the capability, narration and STAGING checks.
 - 58.4 s, -14.2 LUFS / -1.5 dBTP, 88.2 min in all, $2.86.
@@ -119,9 +153,14 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
   some other way is only caught by the Haiku check.
 - Friend `move` lists are read from each add-on's code and docstring. A new add-on must document its moves.
 
+- Count lessons: the spoken number and thing should match the count card (number + `thing`) and the number of
+  characters on stage. This needs a check like the letter-sound one.
+- Narration names actions the engine has no pose for (knock, giggle, smile, bring). Add them to the capability
+  check as "words the stage cannot show".
+
 ## Next
 
-1. Run one kids-education test (a letter lesson) and one kids-cartoon test with the capability, narration, lesson
-   and STAGING checks, and record them here.
+1. Add the count-lesson check and the "words the stage cannot show" check, then run one kids-education (count or
+   letter lesson) and one kids-cartoon test and record them here.
 2. If the vision check still fails on small things, make the staging precheck also check each thing's size on
    screen (a minimum share of the frame), not only how much of it is visible.

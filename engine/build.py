@@ -877,6 +877,8 @@ def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0, pre
         if r.returncode == 0 and pre and not pre.get("ok") and pre.get("fix") and rnd < PRECHECK_ROUNDS and not stuck:
             stage = apply_staging_fix(stage, pre["fix"])
             continue
+        if pre and not pre.get("ok"):          # moving did not help or no fix left: say what is wrong, not "exit 0"
+            raise RuntimeError("staging precheck failed: " + "; ".join(pre.get("problems") or [])[:300])
         why = [l for l in (r.stdout + r.stderr).splitlines() if "BLENDER_RENDER_FAILED" in l or "Error" in l]
         raise RuntimeError((why[-1] if why else f"exit {r.returncode}")[:300])
     raise RuntimeError("staging precheck: no fix found")
@@ -892,6 +894,10 @@ def apply_staging_fix(stage, fix):
         i = int(k)
         if 0 <= i < len(st.get("props", [])) and isinstance(st["props"][i], dict):
             st["props"][i] = dict(st["props"][i], dx=v[0], dy=v[1])
+    for k, v in (fix.get("place") or {}).items():        # e.g. a pick_up thing moves from the table to the floor
+        i = int(k)
+        if 0 <= i < len(st.get("props", [])) and isinstance(st["props"][i], dict):
+            st["props"][i] = dict(st["props"][i], place=v)
     if fix.get("camera"):
         st["camera"] = fix["camera"]
     if fix.get("hide"):          # set pieces between the camera and the stage (stage "hide": name prefixes)
