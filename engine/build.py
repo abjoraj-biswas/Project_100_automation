@@ -769,6 +769,32 @@ def host_of(script):
 LESSON_ITEM = {"v": None}   # the script's lesson_item (set by build() before the scenes render)
 
 
+_ADDON_SRC = {}
+
+
+def _addons_used(stage):
+    """engine/addons/3d/*.py files a scene's render can depend on: add-ons named in its stage (prop names, actions)
+    and the add-ons those name in turn. blender_render.py runs an add-on only when a stage names it
+    (PROPS[spec["name"]], ADDON_ACTIONS[action]), so any other add-on cannot change this scene's frames."""
+    files = {os.path.basename(f)[:-3]: f for f in glob.glob(os.path.join(ROOT, "engine", "addons", "3d", "*.py"))
+             if not os.path.basename(f).startswith("_")}
+    def src(f):
+        if f not in _ADDON_SRC:
+            _ADDON_SRC[f] = open(f, encoding="utf-8", errors="ignore").read()
+        return _ADDON_SRC[f]
+    def named(text):
+        words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text))
+        return {n for n in files if n in words}
+    todo = named(json.dumps(stage))
+    seen = set()
+    while todo:
+        n = todo.pop()
+        if n in seen:
+            continue
+        seen.add(n); todo |= named(src(files[n])) - seen
+    return [files[n] for n in sorted(seen)]
+
+
 def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0):
     """Render one scene's `stage` block with headless Blender into .work/blender/ (cached by content).
     Returns the frame folder; raises on any failure so the caller can fall back to 2D."""
@@ -795,7 +821,7 @@ def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0):
     if frames:
         data["frames"] = frames
     deps = [BLENDER_PY, os.path.join(ROOT, "assets", "blender", "scripts", "common.py"), set_file, host_blend]
-    deps += sorted(glob.glob(os.path.join(ROOT, "engine", "addons", "3d", "*.py")))   # add-ons change the render too
+    deps += _addons_used(st)   # only the add-ons this scene uses: a fix round editing another add-on keeps its frames
     key = hashlib.sha1((json.dumps(data, sort_keys=True) + _fingerprint(deps)).encode()).hexdigest()[:12]
     out = os.path.join(video_dir, ".work", "blender", f"s{sc['id']}_{key}")
     if os.path.exists(os.path.join(out, "done.json")):

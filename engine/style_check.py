@@ -635,12 +635,32 @@ def scene_vision_check(video_dir, script):
                    f"circles, hearts...)." if lesson else "") +
                   f"\nFrames: {', '.join(labels)} (a 'close' frame may crop others at the edge on purpose). "
                   f"List every MUST item in 'required' with visible true/false, then answer with the JSON.")
-        data, cost, err = ask_json_image(SCENE_VISION_SYSTEM, prompt, img, model=SCENE_VISION_MODEL)
+        # same frames + same question as an earlier round (a fix round that did not touch this scene) -> same answer
+        key = hashlib.sha1(open(img, "rb").read() + (SCENE_VISION_SYSTEM + prompt + SCENE_VISION_MODEL).encode()).hexdigest()
+        hit = vcache.get(key)
+        if hit:
+            data, cost, err = hit, 0.0, None
+        else:
+            data, cost, err = ask_json_image(SCENE_VISION_SYSTEM, prompt, img, model=SCENE_VISION_MODEL)
+            if not err and isinstance(data, dict):
+                with vlock:
+                    vcache[key] = data
         return sid, dict(answer=data, error=err, cost_usd=cost, required=[r["what"] for r in req], action=act,
-                         times=[round(t, 2) for t in times], image=os.path.relpath(img, video_dir))
+                         times=[round(t, 2) for t in times], image=os.path.relpath(img, video_dir), reused=bool(hit))
 
+    import hashlib, threading
+    vpath = os.path.join(video_dir, ".work", "vision_cache.json")
+    try:
+        vcache = json.load(open(vpath))
+    except (OSError, ValueError):
+        vcache = {}
+    vlock = threading.Lock()
     with ThreadPoolExecutor(int(os.environ.get("VISION_JOBS", "4"))) as ex:
         results = dict(ex.map(one, [sc for sc in script.get("scenes", []) if sc.get("stage") or True]))
+    json.dump(vcache, open(vpath, "w"))
+    reused = sum(1 for r in results.values() if r and r.get("reused"))
+    if reused:
+        print(f"[vision] {reused} of {len(results)} scenes unchanged since the last look: answers reused", flush=True)
     issues, cost = [], 0.0
     for sid, r in results.items():
         if r is None:
@@ -678,7 +698,7 @@ def scene_vision_check(video_dir, script):
                     issues.append(f"scene vision: scene {sid}: {kind}: {txt}")
     json.dump(dict(model=SCENE_VISION_MODEL, cost_usd=round(cost, 4), scenes={str(k): v for k, v in results.items()}),
               open(os.path.join(video_dir, "review", "scene_vision.json"), "w"), indent=1, ensure_ascii=False)
-    return issues, dict(ran=True, model=SCENE_VISION_MODEL, scenes=len(results), problems=len(issues), cost_usd=round(cost, 4))
+    return issues, dict(ran=True, model=SCENE_VISION_MODEL, scenes=len(results), reused=reused, problems=len(issues), cost_usd=round(cost, 4))
 
 
 if __name__ == "__main__":
