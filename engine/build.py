@@ -293,6 +293,35 @@ def prepare_stage(st):
     return st
 
 
+WALK_SHOT_MAX = 3.0   # s: a shot of a walking host is never longer (owner's review): a cut to another framing
+CUT_TO = {"wide": "medium", "full": "medium", "medium": "full", "close": "medium", "extreme_close": "medium",
+          "over_shoulder": "medium"}
+
+
+def split_walk_shots(st, dur):
+    """A scene where the host walks / runs / hops / tiptoes: every shot longer than WALK_SHOT_MAX s gets a cut in its
+    middle to a different framing (the camera follows the walk, so the travel reads in both halves)."""
+    acts = {a.get("action") for a in _timed_actions(st)}
+    if not acts & {"walk", "run", "hop", "tiptoe"}:
+        return st
+    st = copy.deepcopy(st)
+    cam = st.get("camera") or {}
+    shots = [dict(c) for c in (cam if isinstance(cam, list) else [cam]) if isinstance(c, dict)] or [{"shot": "medium"}]
+    shots[0]["at"] = 0.0
+    out = []
+    for i, c in enumerate(shots):
+        a = float(c.get("at", 0.0)); b = float(shots[i + 1].get("at", dur)) if i + 1 < len(shots) else dur
+        out.append(c)
+        k = 1
+        while (b - a) / k > WALK_SHOT_MAX:
+            k += 1
+        for j in range(1, k):
+            prev = out[-1].get("shot", "wide")
+            out.append({"shot": CUT_TO.get(prev, "medium"), "at": round(a + (b - a) * j / k, 2)})
+    st["camera"] = out
+    return st
+
+
 def auto_sfx(sc):
     """The scene's sfx plus the sounds its actions make (unless already listed): a soft knock on each knock tap,
     a giggle for giggle / laugh."""
@@ -375,7 +404,62 @@ def chunk_words(words, max_words=6, max_chars=36, min_words=2):
             pieces[j] = [pieces[nb][-1]] + pieces[j]; pieces[nb] = pieces[nb][:-1]
         else:
             pieces[j] = pieces[j] + [pieces[nb][0]]; pieces[nb] = pieces[nb][1:]
+    pieces = [p_ for p_ in pieces if p_]
+    return _no_weak_ends(pieces, max_words, min_words)
+
+
+# a caption phrase never ends on one of these ("Surprise! A little puppy named | Biscuit trots in." reads broken)
+WEAK_END = {"a", "an", "the", "this", "that", "these", "those", "my", "your", "his", "her", "its", "our", "their",
+            "is", "are", "was", "were", "be", "am", "has", "have", "had", "do", "does", "did", "can", "will", "would",
+            "named", "called", "and", "or", "but", "so", "to", "of", "in", "on", "at", "by", "for", "with", "from",
+            "into", "onto", "under", "behind", "inside", "over", "up", "very", "too", "little", "big", "some", "no",
+            "not", "if", "as", "than", "who", "what", "where", "which", "here", "there", "it's", "let's", "just"}
+
+
+def _weak(w):
+    return _strength(w) == 0 and re.sub(r"[^a-z']", "", w[2].lower()) in WEAK_END
+
+
+def _no_weak_ends(pieces, max_words=6, min_words=2):
+    """Move each break that falls after a small word: the small words go on to the next phrase, or the next words
+    come back to this one, whichever keeps both phrases 2-6 words; else the two merge (<= 6 words)."""
+    for _ in range(3 * len(pieces) + 3):
+        bad = next((i for i in range(len(pieces) - 1) if pieces[i] and _weak(pieces[i][-1])), None)
+        if bad is None:
+            break
+        a, b = pieces[bad], pieces[bad + 1]
+        k = len(a)
+        while k > 0 and _weak(a[k - 1]):
+            k -= 1
+        if k >= min_words and len(b) + len(a) - k <= max_words:
+            pieces[bad], pieces[bad + 1] = a[:k], a[k:] + b
+            continue
+        j = 1
+        while j < len(b) and _weak(b[j - 1]):
+            j += 1
+        if len(a) + j <= max_words and (len(b) - j >= min_words or len(b) == j):
+            pieces[bad], pieces[bad + 1] = a + b[:j], b[j:]
+            pieces = [p_ for p_ in pieces if p_]
+            continue
+        if len(a) + len(b) <= max_words:
+            pieces[bad:bad + 2] = [a + b]
+            continue
+        break
     return [p_ for p_ in pieces if p_]
+
+
+CAPTION_SCALE = {"v": None}   # one caption size for the whole video (make_cues sets it)
+CAPTION_SIZE = 0.8            # 9:16: every cue at this size (a 2-6 word phrase fits; a longer one is split, not shrunk)
+
+
+def caption_scale_for(words):
+    d = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    full = " ".join(w[2] for w in words)
+    for sc in (1.0, 0.9, 0.8, 0.7, 0.62):
+        f = font(46 * K * sc / SS)
+        if d.textlength(full, font=f) + 60 * K * sc <= (SAFE[2] - SAFE[0]) or not PORTRAIT:
+            return sc
+    return 0.62
 
 
 def transcribe(wav_voice, work, segs, prompt):
@@ -574,6 +658,20 @@ def make_cues(snapped, segs, total):
     for s in segs:
         for a, b, c, g in snapped:
             if g == s["id"]: end_of[(a, c)] = s["start"] + s["dur"]
+    # one caption size for the whole video: a phrase too long for the normal size is split at its best break
+    # instead of being shrunk, so every cue keeps the same font size
+    if PORTRAIT:
+        out = []
+        stack = list(chunks)
+        while stack:
+            x = stack.pop(0)
+            if caption_scale_for(x) < CAPTION_SIZE and len(x) >= 4:
+                k = max(range(2, len(x) - 1), key=lambda i: (_strength(x[i - 1]), not _weak(x[i - 1]), -abs(i - len(x) / 2)))
+                stack[:0] = [x[:k], x[k:]]
+            else:
+                out.append(x)
+        chunks = out
+    CAPTION_SCALE["v"] = min([CAPTION_SIZE] + [caption_scale_for(c) for c in chunks]) if PORTRAIT else None
     cues = []
     for ci, c in enumerate(chunks):
         st, en = c[0][0], c[-1][1]
@@ -599,11 +697,8 @@ def caption_box(words, y=None):
     ~68 % height (above YouTube's bottom 20 %; lower when a face is there), shrunk to fit the safe width."""
     d = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     full = " ".join(w[2] for w in words)
-    sc = 1.0
-    for sc in (1.0, 0.9, 0.8, 0.7, 0.62):
-        f = font(46 * K * sc / SS); bw = d.textlength(full, font=f) + 60 * K * sc
-        if bw <= (SAFE[2] - SAFE[0]) or not PORTRAIT:
-            break
+    sc = CAPTION_SCALE["v"] or caption_scale_for(words)
+    f = font(46 * K * sc / SS); bw = d.textlength(full, font=f) + 60 * K * sc
     bh = 82 * K * sc
     if PORTRAIT:
         x0 = (SAFE[0] + SAFE[2] - bw) / 2
@@ -628,6 +723,7 @@ def draw_caption(img, words, t, accent=(235, 80, 120)):
 
 # ---------------- on-screen text: hook title (top third, from frame 0) + speech bubbles (docs/style-guide.md) -------
 HOOK_SECONDS = 2.6      # the hook title stays this long (it is on screen from the very first frame)
+NO_DIP_BEFORE = 3.2     # no transition (dip) before this time: straight cuts while the hook title is up
 
 
 def _wrap(d, text, f, max_w):
@@ -863,7 +959,7 @@ def blender_frames(video_dir, sc, dur, frames=None, host="bibi", hook_s=0.0, pre
     st = sc.get("stage")
     if not st:
         raise RuntimeError("scene has no 'stage' block")
-    st = prepare_stage(st)
+    st = split_walk_shots(prepare_stage(st), dur)
     set_file = os.path.join(ROOT, "assets", "blender", "sets", f"{st.get('set')}.blend")
     if not os.path.exists(set_file):
         raise RuntimeError(f"no Blender set '{st.get('set')}'")
@@ -1217,7 +1313,8 @@ def build(video_dir, script, mod, renderer="2d"):
                 draw_countdown(img, end - t, end - s["vend"], accent)
         edge = min(lt, s["dur"] - lt)
         last_end = si == len(segs) - 1 and lt > s["dur"] / 2      # never dip at the very end (it must loop)
-        if edge < 0.2 and not (si == 0 and lt < 0.2) and not last_end:  # soft dip between scenes
+        if edge < 0.2 and not (si == 0 and lt < 0.2) and not last_end and t >= NO_DIP_BEFORE:  # soft dip between scenes
+            # (straight cuts in the first NO_DIP_BEFORE s: a dip there blurs the hook title)
             img = Image.blend(img, Image.new("RGB", (OUT_W, OUT_H), fade_rgb), 0.55 * (1 - edge / 0.2))
         if hold_from is None and si == len(segs) - 1 and total - t < 0.9:  # long-form: fade out at the very end
             img = Image.blend(img, Image.new("RGB", (OUT_W, OUT_H), fade_rgb), min(1, (0.9 - (total - t)) / 0.9))

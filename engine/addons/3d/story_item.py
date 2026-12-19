@@ -182,6 +182,9 @@ def _contents(C, S, D, col, tag, what, parent, P):
     elif what == "toys":
         P["in_a"] = C.ellipsoid(f"Prop_SI_InBall{tag}", col, (0.05, 0.05, 0.05), _m(C, "InBall", "red", 0.4), (-0.03, 0, 0.05), outline=0.003, parent=piv)
         P["in_b"] = C.box(f"Prop_SI_InBlock{tag}", col, (0.06, 0.06, 0.06), _m(C, "InBlock", "blue", 0.5), (0.05, 0, 0.04), bevel=0.005, outline=0.003, parent=piv)
+        # "a box of toys" reads as MANY toys: four, in different colours and shapes, all poking above the rim
+        P["in_c"] = C.ellipsoid(f"Prop_SI_InBall2{tag}", col, (0.035, 0.035, 0.035), _m(C, "InBall2", "gold", 0.4), (0.09, -0.03, 0.085), outline=0.003, parent=piv)
+        P["in_d"] = C.box(f"Prop_SI_InBlock2{tag}", col, (0.05, 0.05, 0.05), _m(C, "InBlock2", "green", 0.5), (-0.08, -0.02, 0.09), rot=(0, D(25), D(20)), bevel=0.005, outline=0.003, parent=piv)
     return piv
 
 
@@ -424,6 +427,13 @@ def build(ctx, spec):
             off = {"key": (0.0, -0.05, 0.05), "note": (0.0, 0.03, 0.075)}.get(item, (0.0, -0.05, 0.03))
             cl = lambda k, m: max(-m, min(m, float(spec.get(k, 0.0) or 0.0)))   # small nudges only: a held thing
             wpos = hw.translation + ctx["Vector"](off) + ctx["Vector"]((cl("shift", 0.05), -cl("front", 0.06), cl("lift", 0.04)))   # stays IN the paw (no gap)   # shift / lift / front: off the face, paw shown
+            if item == "note" and "read" in (ctx.get("host_actions") or []) and not spec.get("give_to"):
+                # read: the note is held up between both paws in front of the chest, facing the camera, big
+                hl = ctx["hand"]("L").matrix_world.translation
+                fwd = ctx["rig"]["Bibi"].matrix_world.to_3x3() @ ctx["Vector"]((0, -1, 0))
+                # the paws hold its top edge: the note hangs in front of the chest, the face above it stays clear
+                wpos = (hl + hw.translation) / 2 + fwd.normalized() * 0.07 + ctx["Vector"]((0, 0, -0.13))
+                P["_read"] = True
             if spec.get("give_to"):   # handed over: not parented, animate() moves it from the paw to the friend
                 g = spec["give_to"]
                 P["_give"] = (hx + g["dx"], hy + g["dy"], g["z"])
@@ -437,14 +447,15 @@ def build(ctx, spec):
                 root.parent = hand; root.matrix_parent_inverse = hw.inverted()
         else:
             host = ctx["rig"]["Bibi"]; hw = host.matrix_world.copy()
-            wpos = ctx["hands_mid"] + ctx["Vector"]((0, -0.08, -0.02 if item == "tray" else 0.0))
+            wpos = ctx["hands_mid"] + ctx["Vector"]((0, -0.08, -0.02 if item == "tray" else
+                                                     (-0.06 if item == "book" and "read" in (ctx.get("host_actions") or []) else 0.0)))
             root.parent = host; root.matrix_parent_inverse = hw.inverted()
             if item == "book":   # read: pages tilted up towards the host's face (it reads into the book)
-                P["book"].rotation_euler = (D(58 if "read" in (ctx.get("host_actions") or []) else 80), 0, 0)
+                P["book"].rotation_euler = (D(80), 0, 0)   # pages to the camera (read too: the picture must read)
             if item == "tray":
                 P["body"].rotation_euler = (D(35), 0, 0)
         P["_loc"] = tuple(wpos)
-        P["_scale"] = {"key": 1.3, "note": 0.9, "book": 0.85, "tray": 0.75}.get(item, 0.8)
+        P["_scale"] = {"key": 1.3, "note": 1.2 if P.get("_read") else 0.9, "book": 0.85, "tray": 0.75}.get(item, 0.8)
     else:
         P["_loc"] = (hx + dx, hy + dy, 0.0)
         P["_scale"] = 1.0

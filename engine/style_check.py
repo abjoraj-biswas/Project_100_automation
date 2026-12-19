@@ -68,7 +68,12 @@ def shots(script, segs):
     out = []
     by_id = {sc["id"]: sc for sc in script.get("scenes", [])}
     for s in segs:
-        cams = camera_list(by_id.get(s["id"], {}))
+        sc_ = dict(by_id.get(s["id"], {}))
+        st_ = sc_.get("stage")
+        if st_:          # the engine's own cuts in a walking scene (engine/build.py split_walk_shots) are real cuts
+            from engine.build import split_walk_shots
+            sc_["stage"] = split_walk_shots(st_, s["dur"])
+        cams = camera_list(sc_)
         for k, c in enumerate(cams):
             a = s["start"] + min(c["at"], s["dur"])
             b = s["start"] + (min(cams[k + 1]["at"], s["dur"]) if k + 1 < len(cams) else s["dur"])
@@ -396,7 +401,19 @@ def caption_chunk_check(video_dir, script):
     bad = [c for c in caps if (c.get("words") or len(c["text"].split())) < 2 or (c.get("words") or len(c["text"].split())) > 6]
     out = [f"caption \"{c['text']}\" at {c['start']}s has {c.get('words') or len(c['text'].split())} word(s) "
            f"(captions are 2-6 word phrases)" for c in bad][:6]
-    return ([] if one_word and len(bad) <= len(one_word) else out), dict(captions=len(caps), bad_chunks=len(bad))
+    out = [] if one_word and len(bad) <= len(one_word) else out
+    # never a break after a small word ("...a little puppy named | Biscuit"), one caption size all through
+    from engine.build import WEAK_END
+    caps_ = sorted(caps, key=lambda c: c["start"])
+    weak = [c for c, nx in zip(caps_, caps_[1:]) if re.sub(r"[^a-z']", "", c["text"].split()[-1].lower()) in WEAK_END
+            and c["text"].rstrip()[-1:].isalnum()]
+    out += [f"caption \"{c['text']}\" at {c['start']}s breaks the phrase after the small word "
+            f"'{c['text'].split()[-1]}'" for c in weak][:4]
+    heights = sorted({round(c["box"][3] - c["box"][1]) for c in caps if c.get("box")})
+    if len(heights) > 1 and heights[-1] - heights[0] > 2:
+        out.append(f"captions use {len(heights)} different sizes (box heights {heights[0]}-{heights[-1]} px): one size "
+                   f"all through")
+    return out, dict(captions=len(caps), bad_chunks=len(bad), weak_breaks=len(weak), caption_sizes=len(heights))
 
 
 def _inside(b, W, H, m=0.004):
@@ -423,6 +440,8 @@ def framing_check(video_dir, script, segs):
             sh = next((x for x in shots if x.get("f0", 0) <= f <= x.get("f1", 10 ** 6)), None)
             must = set(sh.get("must_show") or []) if sh else {x["label"] for x in r["subjects"]}
             for x in r["subjects"]:
+                if r["t"] - sc["start"] < float(x.get("arrive") or 0):
+                    continue        # a friend still walking in: it enters the frame (framed from its arrival)
                 if x["label"] in must and x.get("box") and not _inside(x["box"], W, H):
                     cut.setdefault(x["label"], []).append(r["t"])
         for lab, ts in cut.items():
@@ -446,16 +465,20 @@ def framing_check(video_dir, script, segs):
             if len(ts) * 3 / 24 > 0.4:
                 out.append(f"framing: scene {sid}: {lab} is hidden behind scenery for {len(ts) * 3 / 24:.1f}s "
                            f"(from {min(ts):.1f}s): the camera does not see it")
-        seen = {}
+        seen, n_rows = {}, {}
         for r in rows:
             for x in r["subjects"]:
+                if r["t"] - sc["start"] < float(x.get("arrive") or 0):
+                    continue
+                n_rows[x["label"]] = n_rows.get(x["label"], 0) + 1
                 seen.setdefault(x["label"], 0)
                 if x.get("box") and _inside(x["box"], W, H, 0.0):
                     seen[x["label"]] += 1
         for lab, k in seen.items():
-            if k < 0.4 * len(rows):
-                out.append(f"framing: scene {sid}: {lab} is fully in frame for only {100 * k // len(rows)}% of the scene")
-        per[sid] = {lab: round(k / len(rows), 2) for lab, k in seen.items()}
+            nr = max(1, n_rows.get(lab, len(rows)))
+            if k < 0.4 * nr:
+                out.append(f"framing: scene {sid}: {lab} is fully in frame for only {100 * k // nr}% of the scene")
+        per[sid] = {lab: round(k / max(1, n_rows.get(lab, len(rows))), 2) for lab, k in seen.items()}
     if os.path.exists(op):
         ov = json.load(open(op))
         boxes = [(f"caption \"{c['text'][:24]}\"", c["box"], c["start"], c.get("end", c["start"] + 1.5)) for c in ov.get("captions", [])]

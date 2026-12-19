@@ -33,6 +33,10 @@ KIDS_SYSTEM = ("You review a script for a YouTube video for children aged 3-6 be
                "scene's props/shows (e.g. 'Biscuit brings a note' with no note prop, 'reads a note' we never see, a friend "
                "named but not on stage), or a prop that contradicts the words (a star where the narration says square); "
                "a character on stage that the narration never mentions. Set words (counter, shelves, board) are fine. "
+               "(5) story logic: an important thing (key, note, map, clue, gift) that is introduced but never used or "
+               "explained (a key given away that never opens anything); the hook_title question NOT answered on screen "
+               "in the last 3 scenes (\"Who is this note for?\" must end with who it was for); a caption or description "
+               "that promises something the scenes do not show (\"a box of toys\" when the box holds one ball). "
                "Answer ONLY with JSON: {\"ok\": true|false, \"problems\": [\"<scene id>: <short problem>\"]}")
 HORROR_SYSTEM = ("You review a script for a spooky-story YouTube channel for teens (13+) before it is published. Flag "
                  "ONLY real problems: (1) gore, blood, injury detail, self-harm, suicide, abuse, or harm to children or "

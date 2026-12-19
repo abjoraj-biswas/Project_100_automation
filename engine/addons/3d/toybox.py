@@ -58,6 +58,9 @@ def build(ctx, spec):
     elif what == "toys":
         P["in0"] = C.ellipsoid("Prop_ToyboxInBall", col, (0.06, 0.06, 0.06), C.mat("Prop_ToyboxBall", (240, 90, 100), 0.4, 0.2), (-0.06, 0, 0.06), outline=0.003, parent=piv)
         P["in1"] = C.box("Prop_ToyboxInBlock", col, (0.08, 0.08, 0.08), C.mat("Prop_ToyboxBlock", (90, 150, 235), 0.5, 0.15), (0.07, 0, 0.05), bevel=0.006, outline=0.003, parent=piv)
+        # "a box of toys" reads as MANY toys: four, all poking above the rim
+        P["in2"] = C.ellipsoid("Prop_ToyboxInBall2", col, (0.045, 0.045, 0.045), C.mat("Prop_ToyboxBall2", (255, 205, 70), 0.4, 0.2), (0.12, -0.04, 0.11), outline=0.003, parent=piv)
+        P["in3"] = C.box("Prop_ToyboxInBlock2", col, (0.065, 0.065, 0.065), C.mat("Prop_ToyboxBlock2", (110, 200, 110), 0.5, 0.15), (-0.11, -0.03, 0.12), rot=(0, D(25), D(20)), bevel=0.006, outline=0.003, parent=piv)
     elif what == "key":
         P["in0"] = C.box("Prop_ToyboxInKey", col, (0.022, 0.016, 0.16), gold, (0, 0, 0.08), outline=0.003, parent=piv)
         P["in1"] = S.star("Prop_ToyboxInKeyHead", col, 0.06, 0.02, gold, inner=0.5, loc=(0, 0, 0.2), outline=0.003, parent=piv)

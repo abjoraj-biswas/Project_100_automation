@@ -13,7 +13,7 @@ scene.json may also carry "host": "hoot" | "pip" | "luna" | "tilly" (default "bi
 The stage block's host settings live under "host" (or the older key "bibi"): {"spot", "action", "pos", "rot"}.
 The set file and assets/blender/<host>.blend are opened/appended in memory only: this script NEVER saves a .blend.
 """
-import json, math, os, sys
+import json, math, os, re, sys
 import bpy
 from mathutils import Vector
 
@@ -164,9 +164,16 @@ TARGET = None        # key_bibi: that prop's spec (index, dx, dy, z) in the host
 HOST_ACTIONS = []   # the host's stage action(s): a paw-holding grown-up lets go when they need the arms
 HAS_UMBRELLA = False  # hop keeps the umbrella arm only when an umbrella is on stage
 HOST_PATH = []   # per frame: the host's (dx, dy) from its start spot (walk travel / "to"); a paw-holding grown-up follows it
-WALK_TRAVEL = 0.5  # m a walk without "to" travels sideways over 2.5 s (key_bibi sets 0 when "to" is given)
+WALK_TRAVEL = 0.5  # m a walk without "to" travels sideways over WALK_TIME s (key_bibi sets 0 when "to" is given)
+WALK_TO_SIDE = 0   # +1 / -1: a walk with "to" goes that way in x (key_bibi): the host turns toward it
+WALK_TIME = 2.5    # s: key_bibi sets it to the scene's length (the host keeps walking all through the scene)
+WALK_MAX = 1.2     # m: a walk without "to" crosses up to this much of the set (room permitting): visible travel
+FOLLOW_K = 0.6     # a walking host: close / medium / full shots follow 60 % of the travel (the set slides past and
+                   # the host still moves across the frame); a wide shot stays put and the host crosses it
 ACTION_SIDE = 1   # +1 / -1: the side of the host where the thing it uses stands (key_bibi sets it per scene)
 KNOCK_TAPS = (0.45, 0.8, 1.15)   # s after "knock" starts: the paw hits the door (engine/build.py adds a knock_soft sfx at each)
+READ_ARM, READ_HEAD = 52, 20   # read: arms up to chest height (deg forward over the rest pose), head tipped down
+HUG_SMALL = False   # key_bibi: the friend beside the host is smaller than it (not a grown-up): a bend-down hug
 BRING_WALK = 1.4    # s "bring" carries the thing over before it holds it out (the thing moves to the friend after it)
 
 
@@ -241,7 +248,7 @@ def action_pose(name, t):
         p["armR"] = dict(UMB) if HAS_UMBRELLA else arm(20, 55 - 10 * s(w * 1.5 * t), 0)
         p["armL"] = arm(20, 55 + 10 * s(w * 1.5 * t), 0)
         p["bob"] = 0.16 * abs(s(w * 0.75 * t)) ** 0.5; p["head"] = (0, 0, 5 * s(w * 0.75 * t))
-        p["travel"] = WALK_TRAVEL * WALK_SIDE * min(1.0, t / 2.5)    # hops along, like walk (reads in a still)
+        p["travel"] = WALK_TRAVEL * WALK_SIDE * min(1.0, t / WALK_TIME)    # hops along, like walk (reads in a still)
         if WALK_TRAVEL:
             p["turn"] = 55 * WALK_SIDE * min(1.0, t / 0.5)
     elif name == "listen":  # umbrella up, head tilted to listen, left paw out to feel the drops
@@ -250,7 +257,12 @@ def action_pose(name, t):
     # ---- actions for the other hosts (work for every host) ----
     elif name == "hug":  # both paws/wings round the tummy (a blanket); with a friend near: steps in and hugs towards it
         k = min(1.0, t / 0.5); e = k * k * (3 - 2 * k); near_room = p.get("room", 9.0)
-        if near_room < 1.2:     # a friend / thing stands beside the host: lean and turn into the hug
+        if near_room < 1.2 and HUG_SMALL:   # a small friend (frog, duck, puppy...): bend down to it and wrap both
+            # arms down round it (owner's review: an upright hug above a small friend's head read as standing)
+            p["travel"] = sd * e * max(0.0, min(0.3, near_room - 0.22)); p["turn"] = 38 * sd * e
+            p["tilt"] = 16 * sd * e; p["lean"] = 14 * e; p["bob"] = -0.04 * e
+            p["armL"] = arm(38 + 6 * s(w * 0.8 * t), 18 * e, 52 * e); p["armR"] = arm(38 + 6 * s(w * 0.8 * t), 18 * e, 52 * e)
+        elif near_room < 1.2:     # a friend / thing stands beside the host: lean and turn into the hug
             p["travel"] = sd * e * max(0.0, min(0.25, near_room - 0.3)); p["turn"] = 30 * sd * e; p["tilt"] = 6 * sd * e
             p["armL"] = arm(70, 25 * e, 40); p["armR"] = arm(70, 25 * e, 40)
         else:
@@ -309,10 +321,13 @@ def action_pose(name, t):
         # the paw on the friend's side opens out towards them with little beats; body and head turn to the friend
         p[near] = arm(45 + 12 * s(w * 1.2 * t), 70 + 8 * s(w * 1.2 * t), 0); p[far] = arm(30, 10, 20)
         p["turn"] = 24 * sd; p["head"] = (5 * s(w * 1.0 * t), 6 * sd, 14 * sd + 4 * s(w * 0.4 * t))
-    elif name == "read":  # both paws forward holding a book (prop "book"), head down, page-turn nod
-        # head well down over the open book (the eyes look into it), slow sway as the lines are read
-        p["armL"] = arm(58, 0, 30); p["armR"] = arm(58, 0, 30); p["lean"] = 6
-        p["head"] = (30 + 3 * s(w * 0.3 * t), 0, 8 * s(w * 0.25 * t)); p["tilt"] = 4 * s(w * 0.25 * t)
+    elif name == "read":  # holds the note / book UP at chest-to-face height, facing the camera, and reads it
+        # (owner's review: a note held low at the tummy, its picture small, did not read as reading). Both paws come
+        # up in front of the chest in ~0.4 s; the head tips down a little so the eyes look into it, with a slow
+        # reading sway; the thing itself stays below the face (the face is never covered)
+        k = min(1.0, t / 0.3); e = 0.6 + 0.4 * k * k * (3 - 2 * k)     # paws already half up: no swing from the knee
+        p["armL"] = arm(18 + READ_ARM * e, 6, 42 * e); p["armR"] = arm(18 + READ_ARM * e, 6, 42 * e)
+        p["head"] = (READ_HEAD * e + 2 * s(w * 0.3 * t), 0, 5 * s(w * 0.25 * t)); p["tilt"] = 2 * s(w * 0.25 * t)
     # ---- horror actions (Sam; they work for every host, the legs only where the host has leg pivots)
     elif name in ("walk", "run"):  # stride in place (the scene moves the host with "to"); torch forward
         f_ = 0.9 if name == "walk" else 1.6; k = s(w * f_ * t); amp = 22 if name == "walk" else 38
@@ -320,10 +335,10 @@ def action_pose(name, t):
         p["armL"] = arm(4 - amp * 0.6 * k, 8); p["armR"] = arm(60 + 4 * k, 6, 6) if name == "walk" else arm(10 + amp * 0.6 * k, 10)
         p["bob"] = (0.03 if name == "walk" else 0.045) * abs(s(w * f_ * t)); p["head"] = (2, 0, 4 * s(w * 0.25 * t))
         p["tilt"] = 5 * k; p["lean"] = 4 if name == "walk" else 9   # a side-to-side waddle: walking reads in a still
-        r_ = min(1.0, t / 2.5)
+        r_ = min(1.0, t / WALK_TIME)
         p["travel"] = WALK_TRAVEL * WALK_SIDE * r_     # without "to" the host still visibly moves (Bibi has no legs to stride)
-        if WALK_TRAVEL:
-            p["turn"] = 55 * WALK_SIDE * min(1.0, t / 0.5)   # three-quarter view toward where she walks
+        if WALK_TRAVEL or WALK_TO_SIDE:   # three-quarter view toward where she walks (with "to" too)
+            p["turn"] = 55 * (WALK_TO_SIDE or WALK_SIDE) * min(1.0, t / 0.5)
     elif name == "look_around":  # torch up, head sweeps slowly left and right
         p["armR"] = arm(62, 6, 6); p["head"] = (-4, 0, 45 * s(w * 0.22 * t))
     elif name == "hold_torch":  # torch held out forward, small handheld wobble, breathing
@@ -382,7 +397,10 @@ def key_bibi(B, spot, stage, n, fps):
     rot = stage.get("bibi", {}).get("rot", spot.get("rot", 0)); lift = spot.get("lift", 0.0)
     acts = stage.get("bibi", {}).get("action", "idle")
     to = stage.get("bibi", {}).get("to")            # optional [x, y]: the host walks there over the scene
-    global ACTION_SIDE, WALK_TRAVEL, WALK_SIDE, HAS_UMBRELLA   # actions lean / reach / point towards the thing beside the host
+    global ACTION_SIDE, WALK_TRAVEL, WALK_SIDE, HAS_UMBRELLA, WALK_TIME, WALK_TO_SIDE
+    WALK_TIME = max(2.0, n / fps - 0.2)
+    _to = stage.get("bibi", {}).get("to"); _p0 = stage.get("bibi", {}).get("pos", spot["pos"])
+    WALK_TO_SIDE = (1 if _to[0] > _p0[0] else -1) if _to and abs(_to[0] - _p0[0]) > 0.2 else 0   # actions lean / reach / point towards the thing beside the host
     HOST_ACTIONS[:] = [acts] if isinstance(acts, str) else [a.get("action") if isinstance(a, dict) else a for a in (acts or [])]
     HAS_UMBRELLA = any((pr if isinstance(pr, str) else pr.get("name")) == "umbrella" for pr in stage.get("props", []))
     ACTION_SIDE = 1
@@ -398,12 +416,16 @@ def key_bibi(B, spot, stage, n, fps):
             sgn = 1 if dxv > 0 else -1   # a grown-up is wide: keep 0.2 m more distance
             room[sgn] = min(room[sgn], abs(dxv) - (0.2 if pr.get("name") == "grownup" else 0.0))
     WALK_SIDE = 1 if room[1] >= room[-1] else -1
+    global HUG_SMALL
+    _near = sorted([pr for pr in stage.get("props", []) if isinstance(pr, dict) and isinstance(pr.get("dx"), (int, float))
+                    and pr.get("place") not in ("hand", "paws", "wall")], key=lambda pr: abs(float(pr["dx"])))
+    HUG_SMALL = bool(_near) and _near[0].get("name") != "grownup"
     ROOM.clear(); ROOM.update(room)
     hp = next((float(pr.get("dx", 0.5) or 0.5) for pr in stage.get("props", [])
                if isinstance(pr, dict) and pr.get("move") == "hold_paw"), None)
     if hp is not None and room[-1 if hp > 0 else 1] >= 0.55:
         WALK_SIDE = -1 if hp > 0 else 1        # paw in paw: the child leads, the grown-up follows behind
-    WALK_TRAVEL = 0.0 if to else max(0.15, min(0.5, room[WALK_SIDE] - 0.4))
+    WALK_TRAVEL = 0.0 if to else max(0.15, min(WALK_MAX, room[WALK_SIDE] - 0.4))
     global AIM, TARGET
     AIM = TARGET = None
     cands = []
@@ -1269,6 +1291,9 @@ def _addon_prop(mod):
     return run
 
 
+ARRIVE_S = {}    # (add-on, entering move) -> seconds until it has arrived (from the add-on's docstring)
+
+
 def load_addons():
     import glob, importlib.util
     for f in sorted(glob.glob(os.path.join(ADDON_DIR, "*.py"))):
@@ -1285,6 +1310,8 @@ def load_addons():
                 ADDON_ACTIONS[name] = mod; ACTIONS.append(name)
         elif name not in PROPS:
             PROPS[name] = _addon_prop(mod)
+            for mv, sec in re.findall(r"(\w+_in) \([^)]*?arrives by ([\d.]+) s", mod.__doc__ or ""):
+                ARRIVE_S[(name, mv)] = float(sec)
             if getattr(mod, "NO_SHADOW", False):
                 NO_SHADOW.add(name)
 
@@ -1435,6 +1462,8 @@ def _too_near(sc, cam, frames, subjects, near=0.3):
     for f in frames:
         sc.frame_set(f)
         for x in subjects:
+            if f < _arrive_frame(x):
+                continue
             for o in x["objs"]:
                 if o.hide_render or o.matrix_world.to_scale().length < 1e-3:
                     continue
@@ -1478,12 +1507,40 @@ def shot_subjects(shot):
     return [s for s in SUBJECTS if s["kind"] == "host"] + focus + chars
 
 
+ENTER_DEFAULT_S = 2.4
+HOST_SIDE_M = 0.06    # the host keeps this much air from the left / right edge in every shot (close-ups too)
+MEDIUM_H = (0.45, 0.60)   # 9:16 medium shot: the host fills 45-60 % of the frame height
+WIDE_CHAR_H = 0.20        # 9:16 wide / full shot: every named character is at least 20 % of the frame height
+SIZE_FAIL = {"medium": 0.40, "wide": 0.18}   # the precheck fails below these (the solver aims for the numbers above)
+
+
+def _arrive_frame(subj):
+    """First frame on which an entering friend (move "*_in") has arrived, else 1."""
+    spec = subj.get("spec") or {}
+    mv = str(spec.get("move", ""))
+    if not mv.endswith("_in"):
+        return 1
+    sec = ARRIVE_S.get((spec.get("name"), mv), ENTER_DEFAULT_S)
+    return int(round(min(sec, 4.0) * FPS_NOW[0])) + 1
+
+
+FPS_NOW = [24]
+
+
+def _frames_for(subj, frames):
+    a = _arrive_frame(subj)
+    fr = [f for f in frames if f >= a]
+    return fr
+
+
 def _measure(sc, cam, frames, subjects=None):
     """-> (union box of every subject over the frames, lowest item bottom) in camera 0..1 coords (y up)."""
     U, ylo = None, None
     for f in frames:
         sc.frame_set(f)
         for s in subjects or SUBJECTS:
+            if f < _arrive_frame(s):
+                continue
             b = _ndc_box(sc, cam, s["objs"])
             if not b:
                 continue
@@ -1493,9 +1550,36 @@ def _measure(sc, cam, frames, subjects=None):
     return U, ylo
 
 
+def _host_box(sc, cam, frames):
+    """Union box of the host over the frames (camera 0..1, y up), or None."""
+    hs = next((x for x in SUBJECTS if x["kind"] == "host"), None)
+    U = None
+    for f in frames:
+        sc.frame_set(f)
+        b = _ndc_box(sc, cam, hs["objs"]) if hs else None
+        if b:
+            U = b if U is None else [min(U[0], b[0]), min(U[1], b[1]), max(U[2], b[2]), max(U[3], b[3])]
+    return U
+
+
+def _char_heights(sc, cam, frames, subjects):
+    """{label: smallest projected height (0..1 of the frame) over the frames} of the host and each named character."""
+    out = {}
+    for x in subjects:
+        if x["kind"] not in ("host", "character"):
+            continue
+        for f in _frames_for(x, frames):
+            sc.frame_set(f)
+            b = _ndc_box(sc, cam, x["objs"])
+            if b:
+                h = b[3] - b[1]
+                out[x["label"]] = min(out.get(x["label"], 9.0), h)
+    return out
+
+
 def _partly_in(sc, cam, frames, subj, m=0.01):
     """True when the subject is partly inside the frame (some of it visible, some cut by an edge) on any frame."""
-    for f in frames:
+    for f in _frames_for(subj, frames):
         sc.frame_set(f)
         b = _ndc_box(sc, cam, subj["objs"])
         if not b:
@@ -1540,6 +1624,10 @@ def _solve_shot(sc, cam, spec, plan, f0, f1, fps):
             break
         x0, y0, x1, y1 = U
         side_ok = x0 >= SIDE_M and x1 <= 1 - SIDE_M
+        HB = _host_box(sc, cam, frames)
+        if side_ok and HB and (HB[0] < HOST_SIDE_M or HB[2] > 1 - HOST_SIDE_M):
+            side_ok = False                    # the host never touches a side edge (close-ups too)
+            x0, x1 = min(x0, HB[0] - (HOST_SIDE_M - SIDE_M)), max(x1, HB[2] + (HOST_SIDE_M - SIDE_M))
         top_ok = y1 <= top_lim
         low_ok = ylo is None or ylo >= BOTTOM_M
         # headroom: the subjects' top may not sit low in the frame (faces would sink into the caption band)
@@ -1615,8 +1703,80 @@ def _solve_shot(sc, cam, spec, plan, f0, f1, fps):
         # hides the subjects although they project inside the frame
         target = target + right * (0.8 * dx) + up * (0.8 * dz)
         lens = max(lmin, lens * zoom) if zoom < 0.999 else lens
+    if log.get("fits"):
+        loc0, target, lens = _size_pass(sc, cam, spec, loc0, target, lens, frames, must, top_lim, f0, f1, fps, log)
     log["lens"] = round(lens, 1); log["lens_min"] = lmin; log["lesson"] = LESSON_SCENE
     SHOT_LOG.append(log)
+    return loc0, target, lens
+
+
+def _fit_state(sc, cam, frames, must, top_lim):
+    """-> (fits, U, y1) of the current keyed camera: every subject whole (sides, top, items' bottoms), the host clear
+    of the side edges, faces above the caption band."""
+    U, ylo = _measure(sc, cam, frames, must)
+    if U is None:
+        return False, None
+    x0, y0, x1, y1 = U
+    ok = x0 >= SIDE_M and x1 <= 1 - SIDE_M and y1 <= top_lim and (ylo is None or ylo >= BOTTOM_M)
+    HB = _host_box(sc, cam, frames)
+    if ok and HB and (HB[0] < HOST_SIDE_M or HB[2] > 1 - HOST_SIDE_M):
+        ok = False
+    if ok:
+        fl = _face_low(sc, cam, frames, must)
+        ok = fl is None or fl >= FACE_LOW
+    return ok, U
+
+
+def _size_pass(sc, cam, spec, loc0, target, lens, frames, must, top_lim, f0, f1, fps, log):
+    """9:16 size rule (owner's review): in a medium shot the host fills 45-60 % of the frame height (no tiny host
+    above a wide empty floor); in a wide / full shot every named character is >= 20 % of the frame height. Zoom in
+    (re-tilting so the heads stay high) as far as everything still fits; what cannot be reached is logged for the
+    staging precheck (which then brings the friends / things nearer the host)."""
+    shot = spec.get("shot", "wide")
+    if shot not in ("medium", "full", "wide"):
+        return loc0, target, lens
+    hts = _char_heights(sc, cam, frames, must)
+    if not hts:
+        return loc0, target, lens
+    if shot == "medium":
+        cur = hts.get("host", 1.0); want = MEDIUM_H[0] + 0.03
+    else:
+        cur = min(hts.values()); want = WIDE_CHAR_H + 0.03
+    log["size0"] = round(cur, 3)
+    if cur >= want - 0.02:
+        log["size"] = round(cur, 3)
+        return loc0, target, lens
+    need = min(2.2, want / max(cur, 0.02))
+    best = None
+    zs = [need] + [1 + (need - 1) * k / 6 for k in range(5, 0, -1)]
+    for z in zs:
+        ln = lens * z
+        tgt = target.copy()
+        for _ in range(3):           # re-tilt: the subjects' top up to HEAD_TOP (heads high, less floor below)
+            _key_shot(cam, spec, loc0, tgt, ln, f0, f1, fps)
+            U, _ = _measure(sc, cam, frames, must)
+            if U is None:
+                break
+            want_top = min(top_lim - 0.03, HEAD_TOP)
+            dzn = U[3] - want_top
+            if abs(dzn) < 0.015:
+                break
+            dist = (tgt - loc0).length
+            fwd = (tgt - loc0).normalized(); right = fwd.cross(Vector((0, 0, 1))).normalized(); up = right.cross(fwd).normalized()
+            dxn = (U[0] + U[2]) / 2 - 0.5
+            tgt = tgt + up * (0.8 * dzn * dist * 36 / ln) + right * (0.8 * dxn * dist * 36 * 9 / 16 / ln)
+        ok, U = _fit_state(sc, cam, frames, must, top_lim)
+        if ok:
+            best = (z, tgt, ln)
+            break
+    if best:
+        z, target, lens = best
+        hts = _char_heights(sc, cam, frames, must)
+        log["size_zoom"] = round(z, 2)
+    _key_shot(cam, spec, loc0, target, lens, f0, f1, fps)
+    hts = _char_heights(sc, cam, frames, must)
+    log["size"] = round(hts.get("host", 1.0) if shot == "medium" else min(hts.values()), 3)
+    log["heights"] = {k: round(v, 3) for k, v in hts.items()}
     return loc0, target, lens
 
 
@@ -1657,7 +1817,7 @@ def write_framing(sc, cam, n, out, step=3):
                 hid = False
             subs.append(dict(label=s["label"], kind=s["kind"], box=[round(v, 4) for v in b] if b else None,
                              face=[round(v, 4) for v in _face_box(sc, cam, s, b)] if b and _face_box(sc, cam, s, b) else None,
-                             hidden=hid))
+                             hidden=hid, arrive=round((_arrive_frame(s) - 1) / sc.render.fps, 2)))
         rows.append(dict(f=f, subjects=subs))
     json.dump(dict(fps=sc.render.fps, n=n, shots=SHOT_LOG, frames=rows), open(os.path.join(out, "framing.json"), "w"))
 
@@ -1706,8 +1866,16 @@ def key_camera(sc, cam_spec, bibi_base, n, fps):
         _key_shot(cam, spec, loc0, target, lens, f0, f1, fps)
 
 
+WALKING = {"walk", "run", "hop", "tiptoe"}
+
+
 def _key_shot(cam, spec, loc0, target, lens, f0, f1, fps):
     move = spec.get("move", "static"); amt = spec.get("amount", 1.0)
+    follow = 0.0
+    if HOST_PATH and spec.get("shot", "wide") != "wide" and set(HOST_ACTIONS) & WALKING:
+        a_, b_ = HOST_PATH[max(0, f0 - 1)], HOST_PATH[min(len(HOST_PATH) - 1, f1 - 1)]
+        if math.hypot(b_[0] - a_[0], b_[1] - a_[1]) > 0.25:
+            follow = FOLLOW_K
     fwd = (target - loc0).normalized()
     right = fwd.cross(Vector((0, 0, 1))).normalized()
     m = f1 - f0 + 1
@@ -1735,6 +1903,10 @@ def _key_shot(cam, spec, loc0, target, lens, f0, f1, fps):
             off = right * (-1.1 * amt * (1 - e)); loc = loc0 + (target - loc0) * 0.12 * (1 - e); tgt = target + off
         elif move != "static":
             raise ValueError(f"unknown camera move '{move}'")
+        if follow:     # track the walking host (relative to where it was when the shot started)
+            a_, b_ = HOST_PATH[max(0, f0 - 1)], HOST_PATH[min(len(HOST_PATH) - 1, f - 1)]
+            dv = Vector((b_[0] - a_[0], b_[1] - a_[1], 0)) * follow
+            loc = loc + dv; tgt = tgt + dv
         cam.location = loc; cam.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler(); cam.data.lens = ln
         cam.keyframe_insert("location", frame=f); cam.keyframe_insert("rotation_euler", frame=f)
         cam.data.keyframe_insert("lens", frame=f)
@@ -1966,7 +2138,10 @@ def staging_precheck(sc, cam, stage, ctx, n, fps):
         for x in must:
             spec = x.get("spec") or {}
             entering = str(spec.get("move", "")).endswith("_in")
-            frames = [int(f0 + 0.9 * (f1 - f0))] if entering else sorted({int(f0 + 0.6 * (f1 - f0)), int(f0 + 0.9 * (f1 - f0))})
+            if entering and f1 < _arrive_frame(x):
+                continue          # still walking in during this shot: it enters the frame, it need not be whole yet
+            frames = [max(_arrive_frame(x), int(f0 + 0.9 * (f1 - f0)))] if entering else \
+                sorted({int(f0 + 0.6 * (f1 - f0)), int(f0 + 0.9 * (f1 - f0))})
             if isinstance(spec.get("go"), (int, float)):     # a thing that is put away (into a box) later: seen before it goes
                 fg = int(float(spec["go"]) * fps) - 1
                 if fg < f0 + 2:
@@ -2073,6 +2248,54 @@ def staging_precheck(sc, cam, stage, ctx, n, fps):
                         cam_fix = fix.setdefault("camera", [dict(s_) for s_ in shots])
                         cam_fix[si] = {k: v for k, v in cam_fix[si].items() if k != "move"} | {"shot": wider}
             checks.append(row)
+    # 9:16 size and edges (owner's review): medium = host 45-60 % of the frame height; wide / full = every named
+    # character >= ~20 %; the host never cut by a side edge (close-ups too)
+    TIGHTER = {"wide": "full", "full": "medium"}
+    for si, sh in enumerate(SHOT_LOG):
+        f0, f1 = sh.get("f0", 1), sh.get("f1", n)
+        frs = sorted(set(range(f0, f1 + 1, 2)) | {f1})
+        kind = sh.get("shot")
+        if PORTRAIT and hs:
+            HB = _host_box(sc, cam, frs)
+            if HB and (HB[0] < HOST_SIDE_M - 0.025 or HB[2] > 1 - HOST_SIDE_M + 0.025):
+                edge = "left" if HB[0] < HOST_SIDE_M - 0.025 else "right"
+                problems.append(f"shot {si + 1} ({kind}): the host is cut by the {edge} frame edge")
+                checks.append(dict(shot=si, kind="edge", label="host", box=[round(v, 3) for v in HB], ok=False))
+                if si < len(shots) and WIDER.get(shots[si].get("shot", "medium")):
+                    cam_fix = fix.setdefault("camera", [dict(s_) for s_ in shots])
+                    cam_fix[si] = {k: v for k, v in cam_fix[si].items() if k != "move"} | {"shot": WIDER[shots[si].get("shot", "medium")]}
+        if not PORTRAIT or kind not in ("medium", "full", "wide"):
+            continue
+        hts = _char_heights(sc, cam, frs, shot_subjects(kind))
+        if not hts:
+            continue
+        if kind == "medium":     # a two-shot (a friend beside the host) is limited by the 9:16 width: "about" 45 %
+            lab, h = "host", hts.get("host", 1.0)
+            lim = SIZE_FAIL["medium"] - (0.04 if len(hts) > 1 else 0.0)
+        else:
+            lab, h = min(hts.items(), key=lambda kv: kv[1]); lim = SIZE_FAIL["wide"]
+        ok = h >= lim
+        checks.append(dict(shot=si, kind="size", label=lab, height=round(h, 3), need=lim, ok=ok))
+        if ok:
+            continue
+        problems.append(f"shot {si + 1} ({kind}): {lab} is only {h:.0%} of the frame height (needs "
+                        f"{'45-60' if kind == 'medium' else '20'} %): bring friends / things nearer the host")
+        # fix: everything placed beside the host comes nearer (a narrower group lets the camera close in);
+        # a wide / full shot with a tiny friend also becomes one step tighter
+        moved = False
+        for pi_, p_ in enumerate(stage.get("props") or []):
+            if not isinstance(p_, dict) or p_.get("pos") or p_.get("place") in ("hand", "paws", "wall") \
+                    or p_.get("name") in IN_PAW or not isinstance(p_.get("dx"), (int, float)):
+                continue
+            cur = fix.get("props", {}).get(str(pi_))
+            dx, dy = cur if cur else (float(p_["dx"]), float(p_.get("dy", 0) or 0))
+            near_ = 0.33 if p_.get("name") != "grownup" else 0.5      # side by side, never inside the host
+            if abs(dx) > near_ + 0.02:
+                fix.setdefault("props", {})[str(pi_)] = (round((abs(dx) - min(0.12, abs(dx) - near_)) * (1 if dx > 0 else -1), 3), dy)
+                moved = True
+        if kind != "medium" and si < len(shots) and TIGHTER.get(shots[si].get("shot", "wide")) and (not moved or h < lim * 0.7):
+            cam_fix = fix.setdefault("camera", [dict(s_) for s_ in shots])
+            cam_fix[si] = dict(cam_fix[si]) | {"shot": TIGHTER[shots[si].get("shot", "wide")]}
     # counting cards: the number reads at phone size (its height on screen >= DIGIT_MIN of the frame), whole number in frame
     from bpy_extras.object_utils import world_to_camera_view
     for pi_, spec_ in enumerate(stage.get("props") or []):
@@ -2190,6 +2413,7 @@ def main():
     args = parse_args()
     data = json.load(open(args["scene"])); out = args["out"]; os.makedirs(out, exist_ok=True)
     stage = dict(data["stage"]); fps = data.get("fps", 24); n = max(1, int(round(data["duration"] * fps)))
+    FPS_NOW[0] = fps
     stage["bibi"] = stage.get("host") or stage.get("bibi") or {}      # "host" is the new name, "bibi" still works
     sc = bpy.context.scene
     set_name = stage["set"]
@@ -2278,7 +2502,15 @@ def main():
             if pre.get("fix") and pre["round"] < PRECHECK_ROUNDS:
                 print("STAGING_RETRY " + "; ".join(pre["problems"])[:300], flush=True)
                 return                                           # engine/build.py applies pre["fix"] and runs again
-            raise RuntimeError("staging precheck failed: " + "; ".join(pre["problems"])[:300])
+            soft = [p_ for p_ in pre["problems"] if "of the frame height" in p_]
+            if soft and len(soft) == len(pre["problems"]) and not data.get("precheck_only"):
+                # a character a little small is a quality note, never a reason to lose the 3D scene (the staging
+                # pass already sent it back to REWRITE-STAGE once): render, and say so in the log / review
+                pre["soft"] = soft
+                json.dump(pre, open(os.path.join(out, "precheck.json"), "w"), indent=1)
+                print("STAGING_SOFT " + "; ".join(soft)[:300], flush=True)
+            else:
+                raise RuntimeError("staging precheck failed: " + "; ".join(pre["problems"])[:300])
         if data.get("precheck_only"):            # engine/build.py --staging: staged and measured, nothing rendered
             print("STAGING_OK", flush=True)
             return

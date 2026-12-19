@@ -152,10 +152,19 @@ Rules:
   the host, sized so the number (two digits too) reads on a phone (checked in the staging precheck). The spoken
   numbers and things match it exactly ("seven ducks"; counting aloud ends on 7), checked before anything renders;
   never place a count_card by hand and never say a number of things the stage does not show.
+- **Story logic**: every important thing pays off: a key opens something on screen, a note / map / clue is read or
+  explained, a gift is opened or given; the hook question is answered on screen in the last 3 scenes; the caption
+  and description promise only what is shown.
+- **Size (9:16)**: in a medium shot the host fills about 45-60 % of the frame height (little empty floor); in a wide
+  shot every named character is at least ~20 % of the frame height; friends and things stand 0.35-0.45 m from the host.
+- **Read and walk**: a read note / book is held up at chest height facing the camera, its picture big; a walk visibly
+  travels across the set (the camera follows, or the host crosses the frame), and a walking shot lasts <= 3 s.
 - **Framing (9:16)**: main characters fully inside the frame (no cut by the side edges except a deliberate close-up),
   heads never cropped at the top, every shot shows the subject of its narration, no eyes-only close-ups; captions and
   bubbles never cover a face.
-- **Captions**: 2-6 word phrases broken at natural phrase boundaries, never one word alone.
+- **Captions**: 2-6 word phrases broken at natural phrase boundaries, never one word alone and never after a small
+  word ("the", "a", "is", "named"); one caption size all through the video.
+- **No transitions in the first 3 s**: straight cuts while the hook title is on screen.
 - **Sound**: every video (all channels) is normalised to -14 LUFS integrated, true peak ≤ -1 dBTP.
 - **Metadata**: title ≤ 50 characters; tags about this story only, never a copy of the title, no unrelated genre tags
   ("bedtime story", "lullaby", "song").

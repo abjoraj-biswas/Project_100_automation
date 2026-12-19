@@ -181,6 +181,14 @@ allowed template only when the topic clearly asks for it.
    **Counting lessons:** write only `"count": {"n": 7, "thing": "duck"}` on the scene (things: apple, ball, balloon,
    block, cookie, duck, fish, flower, heart, star); the engine places the card with exactly n things. Never place a
    count_card by hand; the spoken numbers and things match the count exactly (checked).
+   **Story logic** (checked, `engine/story_rules.py`): every key thing (key, note, map, clue, gift) pays off: a key
+   later opens something while it is on the stage (open_lid / a lid keyed open, and the words say "the key opens
+   the box"); a note / map / clue is read or its message said ("The note says...", "It was for Biscuit!"); a gift is
+   opened or given. The hook question is answered ON SCREEN in the last 3 scenes (a "Who is this note for?" story ends
+   with the note shown and who it was for); the caption and description name only what the video shows ("a box of
+   toys" needs `"contents": "toys"`).
+   **Size in 9:16** (staging precheck): keep friends and things 0.35-0.45 m from the host (`dx`), so a medium shot
+   can make the host 45-60 % of the frame height; a wide shot keeps every named character >= 20 %.
    kids-education letter lessons (checked): every example word starts with the letter AND its sound (C = /k/: cat,
    cake, cookie, carrot; never circle, city), the sound is said the same way every time ("C says kuh") and the letter
    is on screen (abc_item letter) in every scene that names it.
@@ -290,7 +298,11 @@ only when the stage shows them") or change the words; `the narration counts` / `
 the host or a closer shot; a friend's action in the
 narration ("Dot waves", "Dot hugs the ball") needs that friend's `move` (or change the words); "follow X" / "lead" needs X moving (its `move`, e.g. trot_in / waddle) ahead of the host; `visible action` → a real action
 with a thing; `ending:` → the last scene shows the payoff; `template phrase` / `narrator says` → reword; `title is` /
-`tag` → fix title.txt-source title / tags.txt; `STORY_ADVENTURE
+`tag` → fix title.txt-source title / tags.txt; `story logic: the X ... never pays off` → add the scene that uses /
+explains it (or drop X); `hook: ...` → answer the hook in the last 3 scenes with the thing shown; `caption/description
+... says 'X' but no X is shown` → describe what is on screen; `shot N (medium): host is only N% of the frame height`
+→ friends / things nearer the host (`dx` 0.35-0.45) or a closer shot; `the host is cut by the ... frame edge` → a
+wider shot or the thing on the other side; `STORY_ADVENTURE
 needs ...` → add/split scenes or move scenes to another set; `kid-safe frame` → change that scene's stage.
 
 ## Tools

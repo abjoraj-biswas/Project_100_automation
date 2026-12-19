@@ -527,6 +527,8 @@ they are the only problems):
 {issues}
 Rewrite {video_dir}/src/script.json (and src/scenes.py to match) as a CLEARLY NEW story: new premise, plot, setting,
 side character and lesson/twist; new title; no sentence copied from the ledger below. Update the "ledger" block.
+KEEP THE TOPIC: this video's topic is "{topic}" (a topic may repeat with a new story, setting, side character and
+twist: CLAUDE.md "Story ledger"); never switch to another topic or lesson to escape the repeat.
 Ledger (never repeat):
 {ledger}
 Then run `python3 -m engine.history check {video_dir}` and stop. Don't render previews.
@@ -575,7 +577,8 @@ Only edit files in this video's src/ and engine/addons/. Don't list or read othe
 Frames sheet of the built video (narration in each title bar): {video_dir}/review/frames.png
 Blender logs for failed scenes: {video_dir}/.work/blender/s<id>_*/blender.log
 Fix ONLY the scenes named above, then stop: make.py rebuilds. If you change narration, run
-`python3 -m engine.history check {video_dir}`. End with one line: ISSUES: [<problems you could not fix, as JSON strings>]"""
+`python3 -m engine.history check {video_dir}`. End with one line: ISSUES: [<problems you could not fix, as JSON strings>]
+(a change you made that only waits for the rebuild is NOT an issue: make.py rebuilds and re-checks every scene)."""
 FIX_FOUND = {"review": "The full build ran; the automated review found:",
              "crash": "The build crashed in this video's own code (no new frames sheet); fix that code:"}
 
@@ -1568,7 +1571,7 @@ def make_video(cfg, a, c, lock, teaser=False):
                 judged=led["judged"], cost_usd=led.get("cost_usd"))
             if led["ok"] or attempt == REWRITE_TRIES:
                 break
-            rp = REWRITE_PROMPT.format(video_dir=video_dir, issues="\n".join(f"- {x}" for x in led["issues"]),
+            rp = REWRITE_PROMPT.format(video_dir=video_dir, topic=topic, issues="\n".join(f"- {x}" for x in led["issues"]),
                                        ledger=history.summary(a.channel, LEDGER_IN_PROMPT))
             _, res = claude_phase(f"REWRITE{attempt + 1}", rp, FIX_TURNS, a.model, run_log, video_dir, costs)
             visual = reported_issues(res) or visual
@@ -1697,7 +1700,9 @@ def make_video(cfg, a, c, lock, teaser=False):
         # re-checks every scene itself, so for kids stories they are kept as notes in status.json, not as failures
         notes = []
         if c.get("kind") == "story" and c.get("format") != "horror":
-            spec_re = re.compile(r"\b(may|might|could)\b|not (yet )?(visually )?verified|not (yet )?measured|slightly", re.I)
+            spec_re = re.compile(r"\b(may|might|could)\b|not (yet )?(visually )?verified|not (yet )?measured|slightly|"
+                                 r"not (been )?(yet )?re-?rendered|unconfirmed|(needs?|has) to confirm|rebuild (needs|will|should)|"
+                                 r"until (the )?rebuild|after (the )?rebuild", re.I)
             notes = [x for x in visual if spec_re.search(x)]
             visual = [x for x in visual if not spec_re.search(x)]
         st = finish(video_dir, visual)

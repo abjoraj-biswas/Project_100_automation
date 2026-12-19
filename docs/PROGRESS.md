@@ -80,9 +80,51 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
 
 ## Recent tests
 
+### 2026-12-19 round 4: the owner's review of video7 (story logic, size, edges, captions, read, walk, hug)
+**Owner:** kids-education video7 "Magic Words!" approved (output/2026-12-18/exec_2251/ready/kids-education/video7_main,
+not modified). The owner's 9 notes are now in the pipeline:
+  1. **Story payoff** (`story_rules.payoff_check`): a key must later open something on stage ("the key opens the
+     box"); a note / map / clue is read or its message said; a gift is opened or given. Flags video7's key.
+  2. **Hook answered** (`story_rules.hook_answer_check`): the last 3 scenes come back to what the hook asks about,
+     show it, and answer it (who -> a name, where -> a place, how many -> a number). Flags video7's note.
+  3. **Size** (`blender_render._size_pass` + precheck): a medium shot zooms until the host is 45-60 % of the frame
+     height (as far as the group fits); a wide / full shot keeps every named character >= 20 %. The precheck brings
+     friends / things nearer (down to 0.33 m) and fails a medium under 40 % (36 % with a friend beside: the 9:16 width
+     limit), a wide under 18 %. In the final render a size shortfall is a warning, never a 2D fallback. A friend that
+     walks in (`*_in`) is framed from its arrival (the add-on docstring's "arrives by N s"), so the camera no longer
+     widens for its path. Re-staging video7: medium hosts 30-39 % -> 38-48 %, Biscuit at 37 s 10 % -> 21 %.
+  4. **Edges**: the host keeps 6 % from the side edges in every shot, close-ups too (solver + precheck, fix: wider).
+  5. **No transition before 3.2 s** (`build.NO_DIP_BEFORE`): straight cuts under the hook title.
+  6. **Captions**: no break after a small word (`build.WEAK_END`: the, a, is, named...); one size (0.8) all video:
+     a phrase too long is split, not shrunk. The review checks both (video7 had "named |", "the |" and 4 sizes).
+  7. **Promises** (`story_rules.promise_check` + the Haiku script check): caption / description name only what is
+     shown; "a box of X" needs contents X. "toys" now shows 4 toys (story_item + toybox).
+  8. **Read**: both paws hold the note (hanging from the paws, 1.2x) / book in front of the chest, facing the camera,
+     head tipped down; the face stays clear (precheck). Test-rendered with Bibi (heart note) and Hoot (note, book).
+  9. **Walk**: a walk without "to" crosses up to 1.2 m over the whole scene; with "to" the host turns toward it;
+     close / medium / full shots follow 60 % of the travel, a wide shot lets the host cross; any walking shot > 3 s
+     is cut in two (`build.split_walk_shots`, also counted by the review). Test-rendered with Bibi and Hoot.
+- Also fixed after the test runs: **hug with a small friend** (frog, duck, puppy) is now a bend-down hug, arms round
+  it (test-rendered Bibi + frog, Hoot + puppy; cartoon video3's two hugs passed the vision check); **ledger REWRITE
+  keeps the requested topic** (the first counting run turned into a star lesson); FIX notes like "not re-rendered
+  yet" no longer fail the gate; the review's framing check skips a friend's walk-in.
+
+**Test videos (all needs_review; folders under output/2026-12-19/):**
+
+| video | length | loudness | time | Claude calls | cost | staging (fixed / failed) | why needs_review |
+|---|---|---|---|---|---|---|---|
+| kids-education/video1 "Who Gets the Star Toybox?" | 46.9 s | -14.2 / -1.8 | 26.9 min | 39 | $3.25 | 8 / 0 | topic drifted (counting -> stars, fixed since); variety repeats video7 |
+| kids-education/video2 "Fast or Slow?" | 52.3 s | -14.3 / -1.7 | 25.9 min | 41 | $2.84 | 6 / 1 | scene 12 in 2D by the size rule (now a warning) |
+| kids-education/video3 "Five Apples! Count 1 to 5" | 53.1 s | -14.2 / -1.7 | 20.3 min | 27 | $2.49 | 0 / 0 | ledger 7/10 vs "Ten Ducks" (same Hoot, count-to-N, cake ending); caption claims more than shown |
+| kids-cartoon/video1 "Green Friend Note" | 50.0 s | -14.2 / -1.5 | 24.1 min | 33 | $2.61 | 0 / 0 | hug with the frog not visible (fixed since) |
+| kids-cartoon/video2 "Bibi and Nim's Star Note" | 50.4 s | -14.2 / -1.8 | 237.6 min (207.7 usage-limit wait) | 36 | $3.82 | 2 / 0 | passed every automated check; ledger 7/10 vs video1 (same topic given twice); scene 3 visual names an unstaged note |
+| kids-cartoon/video3 "Bibi's Heart Book Surprise" | 49.9 s | -14.4 / -1.4 | 18.8 min | 31 | $1.37 | 2 / 0 | read OK (scenes 3-4), walk OK (5, 8), hug OK (11, 13); failed: scene 7 pat_dry with no towel, scene 14 read (book small in a two-shot), scene 9 duck walk-in counted as cut (review fixed since), a 3.3 s full shot |
+
+Cache: no video reached ready/, so no cleanup ran (needs_review caches are kept 3 days).
+
 ### 2026-12-18 round 3: counting by code, kid actions, the "words the stage must show" check
-**kids-education video7 "Magic Words! Hoot and Biscuit Say Please" → ready/** (the first kids video to pass every
-check)
+**kids-education video7 "Magic Words! Hoot and Biscuit Say Please" → ready/, approved by owner** (the first kids
+video to pass every check and the owner's frame-by-frame review)
   - output/2026-12-18/exec_2251/ready/kids-education/video7_main
   - 48.9 s, -14.3 LUFS / -1.7 dBTP, 19.3 min, $1.79, 27 Claude calls (CREATE 1, checks 4, REWRITE 1, vision 19,
     FIX 2)
@@ -194,6 +236,13 @@ of "three circles").
 
 ## Open problems
 
+- Counting lessons repeat the "Ten Ducks" shape (Hoot counts to N on the way to a cake): the ledger judge rejects
+  them at 7/10. A counting story needs a different frame (a different reveal than a cake, another friend / set).
+- Visual text ("visual" field) that names a thing not on the stage is caught only by the Haiku check (cartoon
+  video2/video3): add it to the show check.
+- A read in a two-shot (host + friend, medium) makes the book small: read scenes should be solo close / medium.
+- pat_dry without a towel prop: the capability list should require a towel for pat_dry.
+
 - Walking in place (no `to`) and reading a low-held note still fail the vision check (cartoon video4 scenes 2, 3).
   A walk needs real travel or a side-on / pan shot; "read" should lift the note to the face.
 - The letter/sound check reads common phrasings ("X starts with C", "C is for X", "kuh, X!"). An example word said
@@ -205,6 +254,9 @@ of "three circles").
   verified by test renders and the script check only.
 
 ## Next
+
+0. Re-run one kids-education counting lesson (with a non-cake reveal) and one kids-cartoon read / walk / hug story on
+   the round-4 code (the hug, size-warning, topic and framing fixes landed during the runs).
 
 1. Run a kids-education counting lesson end to end, and another kids-cartoon test with the new hug.
 2. Make "walk" read: travel at least ~0.6 m or switch to a side-on / panning shot, and lift a read note to the
