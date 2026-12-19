@@ -183,6 +183,14 @@ type, hook title and caption ending; checked when the script is written AND by t
 - **Caption ending**: the closing question, and its first three words ("Where would you ..."), are not used by any
   of the last 5 videos.
 
+- **Ending type** (`"ending_type"`): found_item, solved_puzzle, helping_a_friend, game, song_moment, picnic,
+  surprise_visitor; cake_birthday at most once in 10 videos. Given by the topic plan (content/topic_plan.json).
+- **Similarity**: topic, host, mystery type, locations, characters, ending and hook pattern are scored against the last
+  10 videos of the channel (0-100); over 54 the script goes back to REWRITE and is never rendered as it is.
+
+**Descriptions match the scenes:** the title, hook title, caption, description and each scene's "visual" line promise only
+what the scenes show (who, where, with what, how many). Checked from the script, before any render.
+
 **Kid-safe suspense rules (STORY_ADVENTURE, ages 3-7):**
 - Away from home (beach, park, farm, street, bakery, library) a grown-up is along, said and shown (the `grownup`
   prop: Mama Bunny with Bibi, Grandpa Owl with Hoot); never wandering

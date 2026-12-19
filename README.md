@@ -13,6 +13,7 @@ python3 make.py --all                        # every channel, in order news-dail
 python3 make.py --all --simulate             # the whole plan without Claude/TTS/rendering
 python3 make.py <channel> [--videos N]       # one channel
 python3 make.py --list                       # channels with engine + content (retired ones apart)
+python3 make.py --plan kids-education         # the next 10 planned videos (content/topic_plan.json; also kids-cartoon)
 python3 make.py --today                      # today's totals per channel (made, ready, needs review, cost)
 python3 make.py news-daily --only short_1    # news: build only some videos (roundup | short_N)
 python3 make.py news-daily --editor ffmpeg   # news: skip Premiere

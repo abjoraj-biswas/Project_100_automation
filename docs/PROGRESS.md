@@ -7,9 +7,9 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
 
 - **make.py**: one command per channel. The phases are:
   - CREATE (Claude)
-  - ledger check, then REWRITE (max 2)
-  - SHOW CHECK, then REWRITE-SHOW (max 2)
-  - independent script check, then SCRIPTFIX
+  - **SCRIPT STAGE** (engine/script_gate.py, from script.json alone, before any staging or render): repeats +
+    similarity (REWRITE), show rules (REWRITE-SHOW), description vs scenes (REWRITE-DESC), safety (SCRIPTFIX), max 2
+    each. A script that still fails is refused: status.json state `script_rejected`, nothing rendered
   - **STAGING** (Blender, nothing rendered), then REWRITE-STAGE (max 2)
   - BUILD, then review, then FIX rounds (max 2)
   - verification gate, then ready/ or needs_review/
@@ -23,6 +23,8 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
   - Hosts: Bibi and Hoot. Recurring friends. Grown-ups go along on outings.
   - Audio: -14 LUFS / -1 dBTP.
   - Captions in 2-6 word phrases, placed off the faces.
+  - **Topic plan** (content/topic_plan.json, 30 entries per kids channel): make.py takes the next unused entry and
+    marks it used. `python3 make.py --plan <channel>` shows the next 10. Cake / birthday at most 1 in 10.
 - **Horror**: Blender 3D + teaser Short.
 - **Fast fix rounds**:
   - Each scene's Blender cache is keyed only on its own inputs and the add-ons it uses, so a FIX re-renders only the
@@ -65,20 +67,42 @@ engine/API.md, content rules in docs/style-guide.md, the run phases in CLAUDE.md
 
 | check | module | when | on failure |
 |---|---|---|---|
-| story ledger (no repeated story) | engine/history.py | after CREATE | REWRITE |
+| story ledger (no repeated story) | engine/history.py | script stage | REWRITE |
+| **similarity 0-100** vs the last 10 videos (topic 30, ending 20, mystery 15, locations 15, characters 10, hook 5, host 5; over 54 fails), cake limit, plan followed; in status.json `similarity` | engine/similarity.py, topic_plan.py | script stage | REWRITE |
+| **description vs scenes**: title, hook, caption, description (Haiku) and each scene's "visual" line (code) | engine/story_verify.py, story_rules.py `visual_check` | script stage | REWRITE-DESC / REWRITE-SHOW |
 | show, don't tell; visible action; narrator; metadata | engine/story_rules.py | before any render | REWRITE-SHOW |
 | **engine capabilities**: actions, props, IN_PAW things never on the floor, friends' moves, things that open | engine/capabilities.py (list auto-written into API.md) | before any render | REWRITE-SHOW |
 | **natural narration**: a name ≤ once per 3 lines, ≤ 2 lines in a row with the same opener | engine/narration_check.py | before any render | REWRITE-SHOW |
 | **letters and sounds**: example words start with the letter + sound (hard C ≠ circle/city), the same spoken sound, the letter on screen | engine/narration_check.py | before any render | REWRITE-SHOW |
 | **counting**: spoken numbers = the card = what is on stage; "N things" matches; counting aloud ends on n; no hand-placed count cards | engine/counting.py | before any render | REWRITE-SHOW |
 | **words the stage must show**: every action, feeling and event a line names (knock, giggle, smile, wave, hug, give/bring, wag, fly, sad, swim...) has the host action / friend move that shows it; logic slips ("brought" when it already stands there, "arrives" when it was there) | engine/capabilities.py `event_check` | before any render | REWRITE-SHOW |
-| child safety / continuity (Haiku) | engine/story_verify.py | before the build | SCRIPTFIX |
+| child safety / continuity (Haiku) | engine/story_verify.py | script stage | SCRIPTFIX |
 | staging precheck (visibility, reach, 0.5 s hold) | engine/blender_render.py | STAGING pass + every render | auto-fix, then REWRITE-STAGE |
 | framing, captions, pauses, shots ≤ 5 s, loudness, length | engine/review.py, style_check.py | after the build | FIX |
 | per-scene vision check (is every named thing/action visible?) | engine/style_check.py | after the build | FIX |
 | verification gate | engine/story_verify.py | finish | ready/ or needs_review/ |
 
 ## Recent tests
+
+### 2026-12-19 round 5: similarity + description checks before any render, the topic plan
+Tested without a render: the two known repeats (education 12-19/video3, cartoon 12-19/video2) score 69 and 58 and are
+refused; the approved video7 passes both the score (46) and the judge. A script that keeps failing (simulated Claude)
+got 2 REWRITEs, then was refused with no staging or build, and its plan entry was freed.
+
+| video (both needs_review) | plan entry | length | loudness | time (renders) | Claude calls | cost | similarity | script stage caught | staging, first pass |
+|---|---|---|---|---|---|---|---|---|---|
+| kids-education/video4 "Red Door Surprise! Hoot Finds Red Things" | ke-01 the colour red | 52.6 s | -14.5 / -1.7 | 28.1 min (13.9) | 46 | $2.31 | 28 (judge 4/10) | nothing | 11 of 14 scenes sent back |
+| kids-cartoon/video4 "Bibi and the Tiny Garden Door" | kc-01 the key that fits one little door | 48.8 s | -14.2 / -1.4 | 35.9 min (14.7) | 69 | $3.59 | 34 (judge 5/10) | 5 refusals: lesson not shown, 6/10 repeat of "Star Key Surprise", 12 show faults, book continuity, description (key never tried on the jar) | 8 of 14 sent back, 2 auto-fixed |
+
+- Neither failed the gate for similarity or for its description.
+- Education failed on: the "red" sock drawn pink (scenes 1, 2; scene 4 "not visible"), run (3) and hop (7) not readable.
+- Cartoon failed on: scenes 4 and 8 in 2D (Mama hides Bibi in a hand-in-hand walk); open_lid (2), hold_up (6), tiptoe (9),
+  hug (13) not readable; a caption over the face (2).
+- Fixed after the runs, checked by a test still, **not by a new video**: the reds of odd_sock, kid_door and thirsty_flower
+  are now clearly red (3D; the 2D colours were changed to match, not rendered).
+- Fixed before the runs: the picnic blanket was 1.5 m wide and made the host 27 % of the frame; now 0.74 m. A full shot
+  stages; a medium shot still fails at 36 %, so CLAUDE.md asks for full or close.
+- Cache: neither video reached ready/, so both caches are kept 3 days; the 20 GB cap routine freed 7.1 GB of older caches.
 
 ### 2026-12-19 round 4: the owner's review of video7 (story logic, size, edges, captions, read, walk, hug)
 **Owner:** kids-education video7 "Magic Words!" approved (output/2026-12-18/exec_2251/ready/kids-education/video7_main,
@@ -236,13 +260,15 @@ of "three circles").
 
 ## Open problems
 
-- Counting lessons repeat the "Ten Ducks" shape (Hoot counts to N on the way to a cake): the ledger judge rejects
-  them at 7/10. A counting story needs a different frame (a different reveal than a cake, another friend / set).
-- Visual text ("visual" field) that names a thing not on the stage is caught only by the Haiku check (cartoon
-  video2/video3): add it to the show check.
+- **A scene that still fails staging after 2 rewrites is rendered anyway** (2D fallback), and the gate then always
+  refuses the video. Cartoon video4 rendered 3 times with scenes 4 and 8 known to fail.
+- **Hand-in-hand walks in 9:16** (grownup `hold_paw`): Mama covers 12-18 % of Bibi (limit 12 %), or the host gets too small
+  once she is moved away.
+- First scripts ignore the size rule: 11 and 8 of 14 scenes went back for "host only N % of the frame height".
+- run, hop, tiptoe and a hug with a small friend beside a door still fail the vision check.
+- The name rules push Claude to "Mama, Mom, Mum, Mommy" in one script, which reads oddly.
+- A plan entry stays `used` when its video lands in needs_review.
 - A read in a two-shot (host + friend, medium) makes the book small: read scenes should be solo close / medium.
-- pat_dry without a towel prop: the capability list should require a towel for pat_dry.
-
 - Walking in place (no `to`) and reading a low-held note still fail the vision check (cartoon video4 scenes 2, 3).
   A walk needs real travel or a side-on / pan shot; "read" should lift the note to the face.
 - The letter/sound check reads common phrasings ("X starts with C", "C is for X", "kuh, X!"). An example word said
@@ -255,11 +281,7 @@ of "three circles").
 
 ## Next
 
-0. Re-run one kids-education counting lesson (with a non-cake reveal) and one kids-cartoon read / walk / hug story on
-   the round-4 code (the hug, size-warning, topic and framing fixes landed during the runs).
-
-1. Run a kids-education counting lesson end to end, and another kids-cartoon test with the new hug.
-2. Make "walk" read: travel at least ~0.6 m or switch to a side-on / panning shot, and lift a read note to the
-   face.
-3. If the vision check still fails on small things, make the staging precheck also check each thing's size on
-   screen (a minimum share of the frame), not only how much of it is visible.
+1. Stop before the render when a scene still fails staging after its rewrites, like the script stage does.
+2. Fix the hand-in-hand walk for 9:16 (the grown-up half a step behind and to the side), test-rendered for both hosts.
+3. Make run / hop / tiptoe read: real travel of at least ~0.6 m and a side-on shot.
+4. Then remake ke-01 and kc-01, and run a counting lesson from the plan.

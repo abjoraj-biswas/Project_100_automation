@@ -172,7 +172,7 @@ def check(script):
                 issues.append(f"scene {sid}: the engine has no host action '{a}' (actions: engine/API.md "
                               f"\"What the engine can stage\")")
         prs = [p if isinstance(p, dict) else {"name": p} for p in st.get("props") or []]
-        holds = {"hold_up", "give", "snack_wave", "eat", "carry", "pour", "brush_teeth", "umbrella", "hop", "listen"}
+        holds = {"hold_up", "give", "snack_wave", "eat", "carry", "pour", "brush_teeth", "umbrella", "hop", "listen", "pat_dry"}
         paw_busy = any(p.get("name") == "grownup" and p.get("move") == "hold_paw" for p in prs)
         for p in prs:
             nm = p.get("name")
@@ -209,6 +209,8 @@ def check(script):
                 issues.append(f"scene {sid}: give / bring need the friend who receives it beside the host (dx)")
         if "knock" in ha and not any(p.get("name") in ("kid_door", "door") for p in prs):
             issues.append(f"scene {sid}: knock needs a door beside the host: the prop kid_door (dx 0.35-0.5)")
+        if "pat_dry" in ha and not any(p.get("name") == "towel_in_hands" for p in prs):
+            issues.append(f"scene {sid}: pat_dry needs the towel: add the prop towel_in_hands (no dx / dy)")
         if "open_lid" in ha:
             things = {p.get("item") if p.get("name") == "story_item" else p.get("name") for p in prs}
             if not things & set(c["openable"]):

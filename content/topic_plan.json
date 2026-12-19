@@ -1,0 +1,1132 @@
+{
+ "kids-education": [
+  {
+   "id": "ke-01",
+   "category": "colours",
+   "topic": "the colour red: red things all around",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "garden",
+    "bedroom",
+    "rainy_street"
+   ],
+   "characters": [
+    "Grandpa Owl",
+    "Olive"
+   ],
+   "key_item": "kid_door",
+   "ending_type": "surprise_visitor",
+   "story": "Hoot follows red things (a red flower, a red ball) to a little red door in the rainy street, knocks, and Olive is behind it.",
+   "status": "used",
+   "tries": 1,
+   "videos": [
+    "output/2026-12-19/kids-education/video4"
+   ]
+  },
+  {
+   "id": "ke-02",
+   "category": "weather",
+   "topic": "sunny or rainy: what to take outside",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "kitchen",
+    "park",
+    "farm"
+   ],
+   "characters": [
+    "Grandpa Owl",
+    "Ribby"
+   ],
+   "key_item": "umbrella",
+   "ending_type": "picnic",
+   "story": "Raindrops start before the picnic: Hoot uses an umbrella for the rain, waits for the sun, and the blanket comes out at last.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-03",
+   "category": "healthy_habits",
+   "topic": "washing hands with soap before a snack",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "bathroom",
+    "beach",
+    "kitchen"
+   ],
+   "characters": [
+    "Momo",
+    "Grandpa Owl"
+   ],
+   "key_item": "mango_snack",
+   "ending_type": "helping_a_friend",
+   "story": "Momo wants mango after playing in the sand, so Hoot shows wet, soap, rub, dry, and then they can share the snack.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-04",
+   "category": "animals",
+   "topic": "how animals move: hop, trot, fly",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "library",
+    "farm",
+    "garden"
+   ],
+   "characters": [
+    "Biscuit",
+    "Ribby",
+    "Buzzy",
+    "Grandpa Owl"
+   ],
+   "key_item": "book",
+   "ending_type": "game",
+   "story": "A picture book asks who hops, who trots and who flies; three animal friends show the answers and it becomes a copy-me game.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-05",
+   "category": "feelings",
+   "topic": "feeling shy, then feeling ready",
+   "mystery_type": "lost_item",
+   "locations": [
+    "classroom",
+    "bedroom",
+    "park"
+   ],
+   "characters": [
+    "Momo",
+    "Grandpa Owl"
+   ],
+   "key_item": "book",
+   "ending_type": "song_moment",
+   "story": "Momo's book is left behind because Momo feels shy; Hoot waits kindly, Momo peeks out, gets the book back and claps along.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-06",
+   "category": "letters",
+   "topic": "the letter D and its sound: duck, dog, door",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "classroom",
+    "rainy_street",
+    "kitchen"
+   ],
+   "characters": [
+    "Dot",
+    "Biscuit",
+    "Grandpa Owl"
+   ],
+   "key_item": "abc_item",
+   "ending_type": "solved_puzzle",
+   "story": "A D on the board, a duck, a dog and a door: the D things together solve which door opens.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-07",
+   "category": "shapes",
+   "topic": "the heart shape: two round bumps and a point",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "bakery",
+    "library",
+    "bedroom"
+   ],
+   "characters": [
+    "Olive",
+    "Grandpa Owl"
+   ],
+   "key_item": "note",
+   "ending_type": "found_item",
+   "story": "Olive is looking for the heart picture that belongs in her book; Hoot spots hearts on a note and a box before finding it.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-08",
+   "category": "opposites",
+   "topic": "open and closed",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "garden",
+    "kitchen",
+    "farm"
+   ],
+   "characters": [
+    "Ribby",
+    "Grandpa Owl"
+   ],
+   "key_item": "box",
+   "ending_type": "surprise_visitor",
+   "story": "Closed jar, open jar, closed box, open box: the last closed thing opens and a friend is there.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-09",
+   "category": "manners",
+   "topic": "taking turns with one ball",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "park",
+    "classroom",
+    "beach"
+   ],
+   "characters": [
+    "Momo",
+    "Biscuit",
+    "Grandpa Owl"
+   ],
+   "key_item": "loose_toy",
+   "ending_type": "game",
+   "story": "One ball and two friends who both want it before home time: my turn, your turn makes a game for everyone.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-10",
+   "category": "counting",
+   "topic": "counting fish from 1 to 6",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "library",
+    "beach",
+    "bathroom"
+   ],
+   "characters": [
+    "Opal",
+    "Grandpa Owl"
+   ],
+   "key_item": "count_card",
+   "ending_type": "helping_a_friend",
+   "story": "Someone left a fish picture: Hoot counts fish one by one up to six and helps Opal know that none is missing.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-11",
+   "category": "colours",
+   "topic": "the colour yellow: sunny yellow things",
+   "mystery_type": "lost_item",
+   "locations": [
+    "farm",
+    "bedroom",
+    "classroom"
+   ],
+   "characters": [
+    "Dot",
+    "Grandpa Owl"
+   ],
+   "key_item": "thirsty_flower",
+   "ending_type": "found_item",
+   "story": "Dot's yellow flower is gone; Hoot checks other yellow things on the way and finds it in the sunshine.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-12",
+   "category": "weather",
+   "topic": "clouds and rain: where raindrops come from",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "park",
+    "garden",
+    "library"
+   ],
+   "characters": [
+    "Wisp",
+    "Grandpa Owl"
+   ],
+   "key_item": "rain_puddle",
+   "ending_type": "song_moment",
+   "story": "Wisp the cloud feels full; Hoot learns rain falls from clouds, a puddle appears and everyone claps to the raindrops.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-13",
+   "category": "healthy_habits",
+   "topic": "brushing teeth, round and round",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "bathroom",
+    "bedroom",
+    "kitchen"
+   ],
+   "characters": [
+    "Hazel"
+   ],
+   "key_item": "tooth_helper",
+   "ending_type": "game",
+   "story": "Hazel's secret for a shiny smile is found step by step: paste, round and round, then rinse, as a copy-me game.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-14",
+   "category": "animals",
+   "topic": "a turtle carries its home",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "beach",
+    "garden",
+    "classroom"
+   ],
+   "characters": [
+    "Momo",
+    "Buzzy",
+    "Grandpa Owl"
+   ],
+   "key_item": "turtle",
+   "ending_type": "solved_puzzle",
+   "story": "Who takes a home along everywhere? Hoot rules out the bee and solves the riddle with Momo's shell.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-15",
+   "category": "feelings",
+   "topic": "calm breathing when you feel very excited",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "park",
+    "bedroom",
+    "rainy_street"
+   ],
+   "characters": [
+    "Biscuit",
+    "Grandpa Owl"
+   ],
+   "key_item": "balloons",
+   "ending_type": "cake_birthday",
+   "story": "Biscuit is too excited to sit before the birthday party; slow breaths, in and out, get him ready just in time.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-16",
+   "category": "letters",
+   "topic": "the letter B and its sound: box, book, ball",
+   "mystery_type": "lost_item",
+   "locations": [
+    "library",
+    "bakery",
+    "garden"
+   ],
+   "characters": [
+    "Buzzy",
+    "Grandpa Owl"
+   ],
+   "key_item": "abc_item",
+   "ending_type": "picnic",
+   "story": "Three B things are missing from the B basket: box, book, ball; Buzzy the bee waits at the picnic with them.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-17",
+   "category": "shapes",
+   "topic": "rectangles: two long sides and two short sides",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "classroom",
+    "kitchen",
+    "rainy_street"
+   ],
+   "characters": [
+    "Button",
+    "Grandpa Owl"
+   ],
+   "key_item": "shape_card",
+   "ending_type": "surprise_visitor",
+   "story": "Hoot traces rectangle after rectangle until the biggest one turns out to be a door with a visitor behind it.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-18",
+   "category": "opposites",
+   "topic": "big and small balls and boxes",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "bedroom",
+    "beach",
+    "farm"
+   ],
+   "characters": [
+    "Ribby",
+    "Grandpa Owl"
+   ],
+   "key_item": "toybox",
+   "ending_type": "helping_a_friend",
+   "story": "Ribby's big ball will not go in the small box; Hoot compares big and small until everything fits.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-19",
+   "category": "manners",
+   "topic": "saying sorry and putting it right",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "classroom",
+    "garden",
+    "bathroom"
+   ],
+   "characters": [
+    "Olive",
+    "Dot"
+   ],
+   "key_item": "block_tower",
+   "ending_type": "game",
+   "story": "Olive's block tower is down and Dot says sorry; building it again together is the best part.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-20",
+   "category": "counting",
+   "topic": "counting balloons from 1 to 4",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "park",
+    "bakery",
+    "kitchen"
+   ],
+   "characters": [
+    "Nim",
+    "Grandpa Owl"
+   ],
+   "key_item": "count_card",
+   "ending_type": "song_moment",
+   "story": "Who is leaving balloons? Hoot counts one more at every stop, and the fourth comes with Nim and music.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-21",
+   "category": "colours",
+   "topic": "the colour blue: blue things big and small",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "bathroom",
+    "rainy_street",
+    "library"
+   ],
+   "characters": [
+    "Pim",
+    "Grandpa Owl"
+   ],
+   "key_item": "cookie_jar",
+   "ending_type": "solved_puzzle",
+   "story": "Before Pim's light goes to rest, Hoot must find three blue things to solve the blue riddle.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-22",
+   "category": "weather",
+   "topic": "puddles after the rain and how the sun dries them",
+   "mystery_type": "lost_item",
+   "locations": [
+    "garden",
+    "farm",
+    "classroom"
+   ],
+   "characters": [
+    "Dot",
+    "Grandpa Owl"
+   ],
+   "key_item": "rain_puddle",
+   "ending_type": "picnic",
+   "story": "Dot's big puddle is gone: the sunshine dried it, and the dry grass is just right for a picnic.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-23",
+   "category": "healthy_habits",
+   "topic": "eating fruit for energy",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "beach",
+    "kitchen",
+    "bedroom"
+   ],
+   "characters": [
+    "Opal",
+    "Grandpa Owl"
+   ],
+   "key_item": "mango_snack",
+   "ending_type": "surprise_visitor",
+   "story": "Slices of mango keep turning up; Hoot tastes, feels full of energy and meets the fruit friend who shares them.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-24",
+   "category": "animals",
+   "topic": "bees visit flowers",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "bakery",
+    "garden",
+    "park"
+   ],
+   "characters": [
+    "Buzzy",
+    "Grandpa Owl"
+   ],
+   "key_item": "thirsty_flower",
+   "ending_type": "found_item",
+   "story": "Buzzy needs the right flower; Hoot helps look and learns why bees go from flower to flower.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-25",
+   "category": "feelings",
+   "topic": "feeling proud after trying again",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "classroom",
+    "bathroom",
+    "library"
+   ],
+   "characters": [
+    "Button",
+    "Grandpa Owl"
+   ],
+   "key_item": "block_tower",
+   "ending_type": "helping_a_friend",
+   "story": "Button's tower stops at two blocks; with one more try and a little help it grows, and Button feels proud.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-26",
+   "category": "letters",
+   "topic": "the letter T and its sound: turtle, teddy, toybox",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "rainy_street",
+    "bedroom",
+    "kitchen"
+   ],
+   "characters": [
+    "Momo",
+    "Grandpa Owl"
+   ],
+   "key_item": "toybox",
+   "ending_type": "game",
+   "story": "Only T things go in the T toybox: Hoot and Momo sort turtle, teddy and key in a yes-or-no game.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-27",
+   "category": "shapes",
+   "topic": "circles that roll: round things",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "farm",
+    "beach",
+    "garden"
+   ],
+   "characters": [
+    "Biscuit",
+    "Grandpa Owl"
+   ],
+   "key_item": "loose_toy",
+   "ending_type": "found_item",
+   "story": "A round ball rolls away; Hoot learns round things roll and catches up with it at the hay.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-28",
+   "category": "opposites",
+   "topic": "up and down with a balloon",
+   "mystery_type": "lost_item",
+   "locations": [
+    "park",
+    "library",
+    "classroom"
+   ],
+   "characters": [
+    "Wisp",
+    "Grandpa Owl"
+   ],
+   "key_item": "balloons",
+   "ending_type": "song_moment",
+   "story": "The balloons went up; Hoot looks down, then up, finds them beside Wisp and everyone dances up and down.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-29",
+   "category": "manners",
+   "topic": "knocking and saying hello before coming in",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "bakery",
+    "bedroom",
+    "bathroom"
+   ],
+   "characters": [
+    "Hazel",
+    "Grandpa Owl"
+   ],
+   "key_item": "kid_door",
+   "ending_type": "solved_puzzle",
+   "story": "Knock, wait, say hello: Hoot learns the polite way in and solves whose door it is.",
+   "status": "unused"
+  },
+  {
+   "id": "ke-30",
+   "category": "counting",
+   "topic": "counting cookies from 1 to 5 and sharing them",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "kitchen",
+    "farm",
+    "rainy_street"
+   ],
+   "characters": [
+    "Ribby",
+    "Dot",
+    "Grandpa Owl"
+   ],
+   "key_item": "cookie_jar",
+   "ending_type": "cake_birthday",
+   "story": "Ribby must bring enough cookies to the birthday table: count to five, one for everybody.",
+   "status": "unused"
+  }
+ ],
+ "kids-cartoon": [
+  {
+   "id": "kc-01",
+   "topic": "the key that fits one little door",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "bedroom",
+    "library",
+    "garden"
+   ],
+   "characters": [
+    "Mama Bunny",
+    "Hazel"
+   ],
+   "key_item": "key",
+   "ending_type": "solved_puzzle",
+   "story": "Bibi finds a golden key and tries a toy box and a box, until it opens a little garden door where Hazel waits.",
+   "status": "used",
+   "tries": 1,
+   "videos": [
+    "output/2026-12-19/kids-cartoon/video4"
+   ]
+  },
+  {
+   "id": "kc-02",
+   "topic": "getting the picnic ready before the sun goes down",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "kitchen",
+    "farm",
+    "park"
+   ],
+   "characters": [
+    "Mama Bunny",
+    "Biscuit"
+   ],
+   "key_item": "picnic_blanket",
+   "ending_type": "picnic",
+   "story": "Blanket, tray, mango: Bibi collects the picnic things one by one, in time to sit down with Biscuit.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-03",
+   "topic": "Button's teddy left at the beach",
+   "mystery_type": "lost_item",
+   "locations": [
+    "beach",
+    "classroom",
+    "rainy_street"
+   ],
+   "characters": [
+    "Button",
+    "Mama Bunny"
+   ],
+   "key_item": "loose_toy",
+   "ending_type": "found_item",
+   "story": "Button's teddy is not in the classroom; Bibi remembers where they played and finds it on the sand.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-04",
+   "topic": "a friend too quiet to ask for help",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "library",
+    "bathroom",
+    "bakery"
+   ],
+   "characters": [
+    "Momo",
+    "Mama Bunny"
+   ],
+   "key_item": "book",
+   "ending_type": "helping_a_friend",
+   "story": "Momo cannot reach a book but only peeks; Bibi notices, asks kindly and helps.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-05",
+   "topic": "who is humming in the farm",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "farm",
+    "garden",
+    "bedroom"
+   ],
+   "characters": [
+    "Olive",
+    "Mama Bunny"
+   ],
+   "key_item": "box",
+   "ending_type": "song_moment",
+   "story": "A soft hum comes from somewhere; Bibi checks a box and the hay, and it ends in a clap-along with Olive.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-06",
+   "topic": "the surprise under the blanket",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "park",
+    "kitchen",
+    "classroom"
+   ],
+   "characters": [
+    "Dot",
+    "Mama Bunny"
+   ],
+   "key_item": "toybox",
+   "ending_type": "game",
+   "story": "Dot hides something for everyone; Bibi guesses wrong twice before it turns out to be a new game.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-07",
+   "topic": "the tower that needs one more block",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "rainy_street",
+    "bedroom",
+    "library"
+   ],
+   "characters": [
+    "Button",
+    "Mama Bunny"
+   ],
+   "key_item": "block_tower",
+   "ending_type": "solved_puzzle",
+   "story": "Button's tower is one block short; Bibi compares blocks until the right one fits.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-08",
+   "topic": "the boat that wants to float before the rain stops",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "beach",
+    "bathroom",
+    "garden"
+   ],
+   "characters": [
+    "Bobbin",
+    "Mama Bunny"
+   ],
+   "key_item": "little_boat",
+   "ending_type": "surprise_visitor",
+   "story": "Bobbin the boat looks for water in time, and a new friend is already waiting at the last puddle.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-09",
+   "topic": "the umbrella nobody picked up",
+   "mystery_type": "lost_item",
+   "locations": [
+    "bakery",
+    "rainy_street",
+    "classroom"
+   ],
+   "characters": [
+    "Ribby",
+    "Mama Bunny"
+   ],
+   "key_item": "umbrella",
+   "ending_type": "helping_a_friend",
+   "story": "An umbrella is left at the bakery; Bibi finds out that Ribby needs it and brings it through the rain.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-10",
+   "topic": "the picnic with one plate too many",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "farm",
+    "park",
+    "kitchen"
+   ],
+   "characters": [
+    "Opal",
+    "Mama Bunny"
+   ],
+   "key_item": "picnic_blanket",
+   "ending_type": "picnic",
+   "story": "There is one plate more than friends; Bibi works out who else is coming to the picnic.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-11",
+   "topic": "the flower that would not wake up",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "garden",
+    "library",
+    "bathroom"
+   ],
+   "characters": [
+    "Wisp",
+    "Mama Bunny"
+   ],
+   "key_item": "thirsty_flower",
+   "ending_type": "song_moment",
+   "story": "A droopy flower needs water; Bibi asks Wisp the cloud for a little rain and everyone dances.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-12",
+   "topic": "the box that rattles",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "bedroom",
+    "rainy_street",
+    "beach"
+   ],
+   "characters": [
+    "Biscuit",
+    "Mama Bunny"
+   ],
+   "key_item": "box",
+   "ending_type": "found_item",
+   "story": "Something rattles in a closed box; Bibi shakes, guesses and opens it with Biscuit beside her.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-13",
+   "topic": "the picture book with a missing friend",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "classroom",
+    "bakery",
+    "farm"
+   ],
+   "characters": [
+    "Ribby",
+    "Mama Bunny"
+   ],
+   "key_item": "book",
+   "ending_type": "surprise_visitor",
+   "story": "The book shows a green friend nobody has met today; every page is a clue until Ribby turns up.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-14",
+   "topic": "Hazel's balloons before the rain comes",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "park",
+    "garden",
+    "kitchen"
+   ],
+   "characters": [
+    "Hazel",
+    "Mama Bunny"
+   ],
+   "key_item": "balloons",
+   "ending_type": "game",
+   "story": "The balloons must come inside in time; Bibi and Hazel turn the trip home into a tiptoe game.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-15",
+   "topic": "the note that fell out of the book",
+   "mystery_type": "lost_item",
+   "locations": [
+    "library",
+    "bathroom",
+    "beach"
+   ],
+   "characters": [
+    "Pim",
+    "Mama Bunny"
+   ],
+   "key_item": "note",
+   "ending_type": "solved_puzzle",
+   "story": "A note without its book: its star picture fits only one book, and Bibi matches them.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-16",
+   "topic": "the friend who took two steps back",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "rainy_street",
+    "classroom",
+    "bedroom"
+   ],
+   "characters": [
+    "Olive",
+    "Mama Bunny"
+   ],
+   "key_item": "kid_door",
+   "ending_type": "helping_a_friend",
+   "story": "Olive wants to come in but is shy at the door; Bibi waits, waves and holds it open.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-17",
+   "topic": "who tidied the toys",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "kitchen",
+    "bedroom",
+    "farm"
+   ],
+   "characters": [
+    "Button",
+    "Mama Bunny"
+   ],
+   "key_item": "toybox",
+   "ending_type": "cake_birthday",
+   "story": "The toys are already in the toy box; the tidy helper was getting the room ready for a birthday.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-18",
+   "topic": "the jar with no cookies and a smile",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "bakery",
+    "garden",
+    "library"
+   ],
+   "characters": [
+    "Dot",
+    "Mama Bunny"
+   ],
+   "key_item": "cookie_jar",
+   "ending_type": "picnic",
+   "story": "The jar is empty on purpose: the cookies are on a tray for a picnic Dot planned.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-19",
+   "topic": "the hat made for a snowless day",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "beach",
+    "park",
+    "bathroom"
+   ],
+   "characters": [
+    "Momo",
+    "Mama Bunny"
+   ],
+   "key_item": "outfit",
+   "ending_type": "game",
+   "story": "Hat, scarf or mittens: Bibi works out what to wear in the sun by trying each one on, as a dress-up game.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-20",
+   "topic": "the last book back to the library",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "classroom",
+    "library",
+    "rainy_street"
+   ],
+   "characters": [
+    "Biscuit",
+    "Mama Bunny"
+   ],
+   "key_item": "book",
+   "ending_type": "found_item",
+   "story": "The library book must go back today; it is not on the desk, and Biscuit knows where it was.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-21",
+   "topic": "the moon's missing lantern",
+   "mystery_type": "lost_item",
+   "locations": [
+    "bedroom",
+    "garden",
+    "farm"
+   ],
+   "characters": [
+    "Little Moon",
+    "Pim",
+    "Mama Bunny"
+   ],
+   "key_item": "lantern_parade",
+   "ending_type": "song_moment",
+   "story": "Little Moon's lantern is missing; Pim lights up one after another until there is a little lantern dance.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-22",
+   "topic": "the robot who needed winding",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "bakery",
+    "kitchen",
+    "park"
+   ],
+   "characters": [
+    "Button",
+    "Mama Bunny"
+   ],
+   "key_item": "key",
+   "ending_type": "helping_a_friend",
+   "story": "Button is slow today; Bibi looks for the right key and winds her friend up again.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-23",
+   "topic": "the knocking at the little blue door",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "bathroom",
+    "rainy_street",
+    "library"
+   ],
+   "characters": [
+    "Hazel",
+    "Mama Bunny"
+   ],
+   "key_item": "kid_door",
+   "ending_type": "surprise_visitor",
+   "story": "Knock, knock: every time the door opens nobody is there, until Bibi looks a little lower.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-24",
+   "topic": "the present with no name",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "classroom",
+    "beach",
+    "bedroom"
+   ],
+   "characters": [
+    "Opal",
+    "Mama Bunny"
+   ],
+   "key_item": "gift_box",
+   "ending_type": "solved_puzzle",
+   "story": "A present has only a heart on it; Bibi uses the clue to find out who it is for.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-25",
+   "topic": "the trail of little stars",
+   "mystery_type": "puzzle_to_unlock",
+   "locations": [
+    "garden",
+    "bakery",
+    "park"
+   ],
+   "characters": [
+    "Nim",
+    "Mama Bunny"
+   ],
+   "key_item": "note",
+   "ending_type": "surprise_visitor",
+   "story": "Stars on a note, a box and a key point the way to Nim, who wanted company.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-26",
+   "topic": "a lemon lantern before bedtime",
+   "mystery_type": "race_against_time",
+   "locations": [
+    "farm",
+    "kitchen",
+    "bathroom"
+   ],
+   "characters": [
+    "Pim",
+    "Mama Bunny"
+   ],
+   "key_item": "lantern_parade",
+   "ending_type": "game",
+   "story": "Pim's lantern has to be lit before bedtime; Bibi finds the parts in a hot-and-cold game.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-27",
+   "topic": "the ball that was too high",
+   "mystery_type": "lost_item",
+   "locations": [
+    "park",
+    "library",
+    "classroom"
+   ],
+   "characters": [
+    "Buzzy",
+    "Mama Bunny"
+   ],
+   "key_item": "loose_toy",
+   "ending_type": "found_item",
+   "story": "The ball is not on the ground at all; Buzzy can look from above and points to it.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-28",
+   "topic": "sharing the last mango",
+   "mystery_type": "helping_a_friend",
+   "locations": [
+    "kitchen",
+    "beach",
+    "garden"
+   ],
+   "characters": [
+    "Ribby",
+    "Dot",
+    "Mama Bunny"
+   ],
+   "key_item": "mango_snack",
+   "ending_type": "cake_birthday",
+   "story": "One mango and three friends: Bibi shares it fairly, and it becomes the treat for Dot's birthday.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-29",
+   "topic": "who sings to the sheep",
+   "mystery_type": "mystery_visitor",
+   "locations": [
+    "farm",
+    "bedroom",
+    "rainy_street"
+   ],
+   "characters": [
+    "Olive",
+    "Hazel",
+    "Mama Bunny"
+   ],
+   "key_item": "sheep",
+   "ending_type": "song_moment",
+   "story": "Music notes drift by the barn; Bibi follows them and finds two friends practising a tune.",
+   "status": "unused"
+  },
+  {
+   "id": "kc-30",
+   "topic": "the secret bench in the park",
+   "mystery_type": "secret_surprise",
+   "locations": [
+    "park",
+    "bathroom",
+    "bakery"
+   ],
+   "characters": [
+    "Biscuit",
+    "Mama Bunny"
+   ],
+   "key_item": "tray",
+   "ending_type": "picnic",
+   "story": "Biscuit keeps going to the same bench; there is a tray and a blanket there for all of them.",
+   "status": "unused"
+  }
+ ]
+}

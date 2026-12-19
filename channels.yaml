@@ -55,7 +55,7 @@ run_prompt: |
   "contents"; party_things; ...); no character that is not in shows may be on the stage. Every scene has a visible host
   action (walk, tiptoe, reach, pick_up, hold_up, open_lid, peek, point, give, read, jump, dance), never just standing,
   nodding or waving; in at least half the scenes the host uses a thing ("uses": a thing next to it or in its paw).
-  "payoff": the reveal thing (e.g. "cake"), shown in the LAST scene: the Short ends on it, held ~1 s, no fade-out.
+  "payoff": the reveal thing (e.g. "toybox"; a cake only when the topic plan says cake_birthday), shown in the LAST scene: the Short ends on it, held ~1 s, no fade-out.
   One third-person narrator (a character's own words in "quotes" or the bubble); never say a format label ("What
   happens next?", "the reveal", "search round"). Title <= 50 characters. tags.txt only about this story: never the
   title itself, no "bedtime"/"lullaby"/"song" tags unless the video is one. Check with
@@ -435,7 +435,7 @@ channels:
     videos_per_execute: 2
     style: {series: "Hoot's Clue Quest", slot: "16:00", default_template: STORY_ADVENTURE,
             templates: [STORY_ADVENTURE, ONE_FACT]}                       # docs/style-guide.md (fixed daily slot)
-    home_sets: [classroom, garden, park, kitchen, beach, library, farm, bakery, rainy_street, bedroom]   # >= 3 per video, rotated
+    home_sets: [classroom, garden, park, kitchen, beach, library, farm, bakery, rainy_street, bedroom, bathroom]   # >= 3 per video, rotated
     audience: ages 3-7
     host: {name: Professor Hoot, module: hoot,
            look: "round soft-brown owl, cream tummy, big round glasses, small orange beak, tiny green bow tie, stubby wings used like hands"}

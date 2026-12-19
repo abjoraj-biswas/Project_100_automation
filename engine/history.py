@@ -17,9 +17,12 @@ The check (story channels: kids-cartoon, kids-education, horror; news channels u
   - word/phrase overlap of the narration (3-word phrases, > 20 %) or of premise + plot (> 45 %) -> reject
   - a repeated sentence (6+ words, word for word) -> reject
   - same broad topic: allowed only with a new setting, new side character(s) and a new lesson/twist -> else reject
-  - --judge: ONE Haiku call scores premise + plot against the 5 lexically closest earlier stories, 0-10; >= 6 -> reject
-make.py runs `check --judge` right after CREATE, before any scene is drawn; on a reject Claude rewrites (max 2 tries),
-otherwise the video goes to needs_review.
+  - kids channels: engine/similarity.py scores topic, host, mystery type, locations, ending and hook pattern against the
+    channel's last 10 videos (0-100; over the limit -> reject), and the script follows its topic plan entry
+  - --judge: ONE Haiku call scores premise + plot against the last 10 videos + the 2 lexically closest older ones, 0-10;
+    >= 6 -> reject
+make.py runs all of it at the script stage (engine/script_gate.py), before the staging precheck and any render; on a
+reject Claude rewrites (max 2 tries), and a script that still fails is never rendered.
 """
 import glob, json, os, re, sys
 
@@ -28,7 +31,8 @@ HIST_DIR = os.path.join(ROOT, "history")
 MAX_OVERLAP = 0.20        # share of a new script's 3-word phrases that may appear in one old script
 MAX_PLOT_OVERLAP = 0.45   # share of premise+plot word pairs that may appear in one old story
 JUDGE_REJECT = 6          # Haiku similarity score (0-10) at which a story counts as a repeat
-JUDGE_CANDIDATES = 5
+JUDGE_RECENT, JUDGE_OLDER = 10, 2   # the judge reads the last 10 videos + the 2 lexically closest older ones
+KIDS = {"kids-cartoon", "kids-education"}
 MIN_SENTENCE_WORDS = 6
 # Channels whose words are fixed by a source text (traditional rhymes) may repeat lyrics; only titles count there.
 LYRIC_CHANNELS = {"nursery-rhymes-songs"}
@@ -83,6 +87,9 @@ def _entry(script, video_dir):
         e.update(ledger_of(script))
         if script.get("sub_genre"):
             e["sub_genre"] = script["sub_genre"]
+        if script.get("channel") in KIDS:
+            from engine import similarity
+            e["facts"] = similarity.facts(script)
     return e
 
 
@@ -91,8 +98,33 @@ def _load_script(video_dir):
     return json.load(open(p)) if os.path.exists(p) else None
 
 
+def _order(e):
+    """Sort key: the day and number of the video folder (output/<date>/<channel>/video<N>)."""
+    m = re.search(r"(\d{4}-\d\d-\d\d)/[^/]+/video(\d+)", e.get("video_dir") or "")
+    return (m.group(1), int(m.group(2))) if m else ("", 0)
+
+
+def never_rendered(video_dir):
+    """True for a script the script-stage checks refused: it was never made, so it is no earlier story."""
+    try:
+        return json.load(open(os.path.join(video_dir, "status.json"))).get("state") == "script_rejected"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def load_entry(video_dir):
+    return _entry(_load_script(video_dir) or {}, video_dir)
+
+
+def earlier(video_dir):
+    """The channel's ledger entries made before this video, oldest first."""
+    me = load_entry(video_dir)
+    ch = me["channel"] or os.path.basename(os.path.dirname(os.path.abspath(video_dir)))
+    return [e for e in entries(ch) if e.get("video_dir") != me["video_dir"] and _order(e) <= _order(me)]
+
+
 def entries(channel):
-    """Every script this channel has made: history file + any script.json still in output/."""
+    """Every script this channel has made, oldest first: history file + any script.json still in output/."""
     out, seen = [], set()
     path = os.path.join(HIST_DIR, f"{channel}.jsonl")
     if os.path.exists(path):
@@ -105,13 +137,13 @@ def entries(channel):
     for p in sorted(glob.glob(os.path.join(ROOT, "output", "*", channel, "video*", "src", "script.json"))):
         vd = os.path.dirname(os.path.dirname(p))
         rel = os.path.relpath(vd, ROOT)
-        if rel in seen:
+        if rel in seen or never_rendered(vd):
             continue
         try:
             out.append(_entry(json.load(open(p)), vd))
         except Exception:
             pass
-    return out
+    return sorted(out, key=_order)
 
 
 def _fill(e):
@@ -264,29 +296,55 @@ def compare(me, e, ch=""):
 
 
 def check(video_dir, use_judge=False):
-    """-> dict(ok, issues, judged [(video_dir, score, why)], cost_usd, judge_error)."""
+    """-> dict(ok, issues, judged [(video_dir, score, why)], similarity, cost_usd, judge_error). Without the judge it
+    costs nothing (no Claude call)."""
     s = _load_script(video_dir)
     if not s:
         return dict(ok=False, issues=[f"no src/script.json in {video_dir}"], judged=[], cost_usd=0.0)
     me = _entry(s, video_dir)
     ch = me["channel"] or os.path.basename(os.path.dirname(os.path.abspath(video_dir)))
     olds = [e for e in entries(ch) if e.get("video_dir") != me["video_dir"]]
-    issues = []
+    issues, sim = [], None
     for e in olds:
         issues += compare(me, e, ch)
-    judged, cost, jerr = [], 0.0, None
-    if use_judge and olds and s.get("scenes") and ch not in LYRIC_CHANNELS:
-        ranked = sorted(olds, key=lambda e: -(lexical(me, e)["plot"] + lexical(me, e)["narration"]))[:JUDGE_CANDIDATES]
-        scores, cost, jerr = judge(me, ranked)
-        for k, e in enumerate(ranked, 1):
-            sc, why = scores.get(k, (None, ""))
-            judged.append((e.get("video_dir"), sc, why))
-            if sc is not None and sc >= JUDGE_REJECT:
-                issues.append(f"similarity judge: {sc:g}/10 vs {e.get('video_dir')} ('{e.get('title')}'): {why}. "
-                              f"Write a clearly different story.")
     from engine import variety     # STORY_ADVENTURE variety rules (locations, mystery type, hook/caption patterns)
     issues += variety.check(s, video_dir)
-    return dict(ok=not issues, issues=issues, judged=judged, cost_usd=cost, judge_error=jerr)
+    if ch in KIDS and s.get("scenes"):
+        from engine import similarity, topic_plan
+        plan = topic_plan.of_video(video_dir)
+        si, sim = similarity.compare(me, [e for e in olds if _order(e) <= _order(me)])
+        issues += si + topic_plan.script_issues(s, plan)
+        if plan:
+            issues += similarity.ending_issues(s, plan["ending_type"])
+    judged, cost, jerr = [], 0.0, None
+    if use_judge:
+        ji, judged, cost, jerr = judge_check(video_dir)
+        issues += ji
+    return dict(ok=not issues, issues=issues, judged=judged, similarity=sim, cost_usd=cost, judge_error=jerr)
+
+
+def judge_check(video_dir):
+    """The Haiku judge alone: this story against the channel's last 10 videos + the 2 lexically closest older ones.
+    -> (issues, judged [(video_dir, score, why)], cost, error)"""
+    s = _load_script(video_dir) or {}
+    me = _entry(s, video_dir)
+    ch = me["channel"] or os.path.basename(os.path.dirname(os.path.abspath(video_dir)))
+    olds = [e for e in entries(ch) if e.get("video_dir") != me["video_dir"]]
+    if not olds or not s.get("scenes") or ch in LYRIC_CHANNELS:
+        return [], [], 0.0, None
+    old = sorted(olds[:-JUDGE_RECENT], key=lambda e: -(lexical(me, e)["plot"] + lexical(me, e)["narration"]))[:JUDGE_OLDER]
+    ranked = old + olds[-JUDGE_RECENT:]
+    scores, cost, jerr = judge(me, ranked)
+    if not scores and not jerr:
+        jerr = "the judge gave no scores"
+    issues, judged = [], []
+    for k, e in enumerate(ranked, 1):
+        sc, why = scores.get(k, (None, ""))
+        judged.append((e.get("video_dir"), sc, why))
+        if sc is not None and sc >= JUDGE_REJECT:
+            issues.append(f"similarity judge: {sc:g}/10 vs {e.get('video_dir')} ('{e.get('title')}'): {why}. "
+                          f"Write a clearly different story.")
+    return issues, judged, cost, jerr
 
 
 def similar(a, b, use_judge=True):

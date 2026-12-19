@@ -363,6 +363,34 @@ HOST_VERBS = [
 ]
 
 
+def visual_check(script):
+    """The scene's "visual" line (what the script says the picture shows) names only what that scene's stage holds, and
+    the host does there what its stage action does. The independent check reads this line too."""
+    issues, cast = [], CAT.script_cast(script)
+    names = {n.split()[-1] for n, k in cast.items() if k == "host"} | {n.split()[0] for n, k in cast.items() if k == "host"}
+    for sc in script.get("scenes") or []:
+        st, vis = sc.get("stage") or {}, sc.get("visual") or ""
+        if not st or not vis:
+            continue
+        keys = {t["key"] for t in CAT.staged(st)} | {"host"}
+        feats = CAT.SET_FEATURES.get(st.get("set", ""), {})
+        for h in CAT.scan(vis, cast):
+            if h["kind"] == "shape" or h["keys"] & keys or h["word"].lower() in feats or \
+                    any(f"picture:{k}" in keys for k in h["keys"]):
+                continue
+            issues.append(f"scene {sc.get('id')}: the visual says '{h['word']}' but no {h['word']} is on the stage (stage "
+                          f"it, or describe only what the scene shows)")
+        acts = set(_host_actions(sc))
+        for m in re.finditer(rf"\b(?:{'|'.join(map(re.escape, names))})\b\s+([^.!?,;]{{0,40}})", vis):
+            for pat, need in HOST_VERBS:
+                v = re.match(rf"(?:{pat})", m.group(1), re.I)
+                if v and not need & acts:
+                    issues.append(f"scene {sc.get('id')}: the visual says the host '{v.group(0).strip()}' but the host "
+                                  f"action is {', '.join(sorted(acts))}: use {' / '.join(sorted(need))} (or change the visual)")
+                    break
+    return issues
+
+
 def verb_check(script):
     """'Bibi opens the box' needs open_lid on that scene's stage (the review's independent check reads it the same
     way): every verb the narration gives the host (by name, or 'she/he' after it) is one of the host's actions."""
@@ -567,7 +595,8 @@ def all_checks(script, video_dir=None):
     ni = narration_check.check(script, CAT.script_cast(script))         # natural narration + letter/sound lessons
     ki = counting.check(script)                                         # spoken counts = card = things on stage
     ei = capabilities.event_check(script)                               # every action / feeling / event is stageable
-    li = payoff_check(script) + hook_answer_check(script) + promise_check(script, video_dir)   # story logic
+    li = payoff_check(script) + hook_answer_check(script) + promise_check(script, video_dir) + \
+        visual_check(script)                                            # story logic; descriptions = what is staged
     return si + ai + ti + mi + ci + ni + ki + ei + li, dict(show=rep, action=af, show_issues=si, action_issues=ai,
                                                             text_issues=ti, metadata_issues=mi, capability_issues=ci,
                                                             narration_issues=ni, count_issues=ki, event_issues=ei,

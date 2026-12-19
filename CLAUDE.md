@@ -138,7 +138,13 @@ Same CREATE/FIX rules as News, with the football gfx theme (pitch green, scorebo
 history/<channel>.jsonl remembers every story forever. The prompt shows the last 30 premises. After CREATE, make.py
 checks yours (`python3 -m engine.history check <video_dir>`): same title or premise, > 20 % shared 3-word phrases,
 repeated sentences, or a Haiku similarity ≥ 6/10 → rejected, and you get a REWRITE prompt (max 2, else needs_review).
-A topic may repeat ONLY with a new story, setting, side character and lesson/twist. Put this block in script.json:
+A topic may repeat ONLY with a new story, setting, side character and lesson/twist.
+**Script stage** (`engine/script_gate.py`; before the staging precheck and any render): repeats, similarity, show rules,
+description vs scenes and safety are all checked from script.json alone. A failing script comes back as REWRITE /
+REWRITE-SHOW / REWRITE-DESC / SCRIPTFIX with the reason (max 2 each); one that still fails is **never rendered**.
+**Similarity (kids):** `history check` also scores topic, host, mystery type, locations, characters, ending and hook pattern
+against the channel's last 10 videos (0-100, over 54 fails; reported in status.json `similarity`).
+Put this block in script.json:
 ```json
 "ledger": {"premise": "<one sentence: who wants what, what goes wrong>", "plot": ["beat 1", "beat 2", "..."],
            "characters": ["Bibi"], "side_characters": ["a shy hedgehog"], "setting": "garden after rain",
@@ -150,9 +156,17 @@ A topic may repeat ONLY with a new story, setting, side character and lesson/twi
 All files go in the prompt's `<video_dir>`. **Read docs/style-guide.md and engine/API.md once each.** Default
 template: **STORY_ADVENTURE** (kids-cartoon "Bibi's Little Mysteries", kids-education "Hoot's Clue Quest"); another
 allowed template only when the topic clearly asks for it.
-1. `src/script.json`: `{"title", "channel", "topic", "template", "series", "hook_title", "caption", "character",
+**Topic plan:** when the prompt has a "TOPIC PLAN entry", follow it: its mystery_type, all its locations, its characters,
+its key item on the stage, and `"ending_type"` (+ `"lesson_category"` for kids-education) written into script.json as given.
+The last 3 scenes show that ending: found_item, solved_puzzle, helping_a_friend, game, song_moment (prop `music_notes` + host
+dance or clap), picnic (prop `picnic_blanket`, no dx; the friend at `dx` <= 0.4; full or close shot), surprise_visitor (a friend in
+no earlier scene: don't name them before either), cake_birthday. **No cake, no birthday** unless the plan says
+cake_birthday (at most 1 video in 10).
+**Descriptions = scenes:** title, hook_title, caption, description and every scene's `"visual"` say only what the scenes
+show: who does it, where, with what, how many (checked before any render). Write them last, from the finished scenes.
+1. `src/script.json`: `{"title", "channel", "topic", "ending_type", "template", "series", "hook_title", "caption", "character",
    "voice", "rate", "duration_range", "music", "fade_color", "caption_accent", "whisper_prompt", "renderer": "blender",
-   "ledger": {...}, "payoff": "<the reveal thing, e.g. cake>", "lesson_item": "<kids-education: square | 5 | S ...>",
+   "ledger": {...}, "payoff": "<the reveal thing, e.g. toybox>", "lesson_item": "<kids-education: square | 5 | S ...>",
    "scenes": [{"id": 1, "visual": "...", "narration": "...", "stage": {...}, "shows": {"characters": ["Bibi"],
    "items": ["toybox"], "action": "open_lid", "uses": "toybox"}, "bubble": "<optional, ≤ 5 words>",
    "sfx": ["<optional playful sfx>"]}]}` with the prompt's settings. Ids 1..N.

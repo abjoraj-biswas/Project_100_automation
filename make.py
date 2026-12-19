@@ -8,6 +8,7 @@
     python3 make.py <channel> --videos N         # N NEW videos of one channel
     python3 make.py news-daily --dry-run         # fetch + the first batch's plan and CREATE prompt
     python3 make.py kids-cartoon "washing hands" --videos 1   # kids/horror: optional topic
+    python3 make.py --plan kids-cartoon          # the next 10 planned videos of a kids channel (content/topic_plan.json)
     python3 make.py --list                       # the five active channels, engine, content source
     python3 make.py --today [<channel>]          # today's totals per channel (videos, verified, needs review, cost)
     python3 make.py --check-premiere | --install-premiere
@@ -18,8 +19,9 @@ Channels (channels.yaml):
                                       football: ~1 in 3 batches is a KNOWLEDGE video (Wikipedia, 1 landscape + 1 Short).
                                       The last batch shrinks to fit exactly (logged).
   kids-cartoon, kids-education, horror   kind: story   Blender 3D (2D backup per scene). Per video: CREATE (1 claude
-                                      call) -> story ledger check (+ Haiku judge; rewrite max 2x) -> BUILD (+ FIX max
-                                      2 rounds) -> review -> verify (Haiku safety gate). horror = 1 story + 1 teaser
+                                      call) -> SCRIPT STAGE (engine/script_gate.py: repeats, similarity to the last 10
+                                      videos, description vs scenes, show rules, safety; REWRITE max 2x per kind, a
+                                      script that still fails is never rendered) -> STAGING -> BUILD (+ FIX max 2 rounds) -> review -> verify (Haiku safety gate). horror = 1 story + 1 teaser
                                       Short (2 videos); with 1 video left it makes the story only.
 
 Output: every video folder is output/<date>/<channel>/videoN (os.mkdir: never shared). Each execution also gets
@@ -46,7 +48,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PY_BIN_DIR = "/opt/miniconda3/bin"                       # python3 with PIL, numpy, yaml, faster_whisper
 DEFAULT_MODEL = "sonnet"
 CREATE_TURNS, FIX_TURNS, FIX_ROUNDS = 30, 15, 2
-REWRITE_TRIES = 2      # story ledger: Claude rewrites a repeated story at most this often
+REWRITE_TRIES = 2      # script stage: rewrites per kind of problem (repeat, show, description, safety)
 LEDGER_IN_PROMPT = 30  # last N premises of the channel in the CREATE prompt
 NEWS_CREATE_TURNS = 30
 IDLE_AFTER_DONE = 90   # s: a claude process still alive this long after its final answer is stopped (hung on exit)
@@ -76,11 +78,11 @@ RENDERER_NOTE = {
 # A random spin per run so two runs on the same topic still tell different stories.
 SETTINGS = ["a sunny park", "the kitchen", "a rainy day at home", "the beach", "a farm", "the bedroom at bedtime",
             "a snowy garden", "a picnic", "the bathroom", "a playground", "grandma's house", "a forest path",
-            "a birthday party", "the garden in spring", "a train ride", "a cosy living room"]
+            "the garden in spring", "a train ride", "a cosy living room"]
 SPINS = ["a small friend (a duck, a snail or a puppy) joins in", "a funny little mix-up gets fixed",
          "the host teaches a toy how to do it", "it is told as a gentle game", "a song-like repeated line",
          "the host gets it wrong first, then tries again", "a surprise helper appears", "a counting game along the way",
-         "the host asks the viewer to help at each step", "it happens on a special day (birthday, first snow)"]
+         "the host asks the viewer to help at each step", "it happens on a special day (first snow, market day)"]
 SPIN_HINT = "for a new friend or prop: reuse an existing add-on from engine/API.md or create a new one"
 
 
@@ -443,7 +445,7 @@ def finish(video_dir, visual_issues):
 
 
 # ---------------------------------------------------------------- prompts
-def uniqueness_note(channel, topic_given, renderer, rng):
+def uniqueness_note(channel, topic_given, renderer, rng, planned=False):
     """Extra prompt text that makes this run's script different from every earlier one."""
     past = history.entries(channel)
     lines = []
@@ -456,6 +458,8 @@ def uniqueness_note(channel, topic_given, renderer, rng):
     titles = list(dict.fromkeys(e["title"] for e in past if e.get("title")))[-USED_TOPICS_IN_PROMPT:]
     if titles:
         lines.append("Titles already used (never reuse): " + "; ".join(titles))
+    if planned:              # the topic plan already gives the twist
+        return "\n".join(lines)
     spin = rng.choice(SPINS)
     where = "" if renderer == "blender" else f"set it in {rng.choice(SETTINGS)}; "
     lines.append(f"Creative spin: {where}{spin} ({SPIN_HINT}).")
@@ -478,8 +482,8 @@ def style_vars(c):
 
 
 def create_prompt(cfg, a, c, video_dir, rng, teaser=True):
-    """-> (topic, CREATE prompt). Kids: the given topic, else a random unused idea of the channel. Horror: the next
-    sub-genre in the rotation. Both get the compact story ledger (last LEDGER_IN_PROMPT premises)."""
+    """-> (topic, CREATE prompt, topic plan entry or None). Kids: the given topic, else the next unused entry of
+    content/topic_plan.json (plan used up: a random unused idea of the channel). Horror: the next sub-genre in the rotation. Both get the compact story ledger (last LEDGER_IN_PROMPT premises)."""
     fmt = lambda x: x if isinstance(x, str) else json.dumps(x)
     common = dict(channel_key=a.channel, channel_name=c["name"], video_dir=video_dir, voice=c["voice"], rate=c["rate"],
                   duration=c["duration"], scenes=c["scenes"], music=json.dumps(c["music"]), fade_color=c["fade_color"],
@@ -495,9 +499,13 @@ def create_prompt(cfg, a, c, video_dir, rng, teaser=True):
         prompt = cfg["horror_run_prompt"].format(
             sub_genre=sub, short_note=short_note, sets=", ".join(c.get("home_sets", [])), pitch=c.get("pitch", "+0Hz"),
             short_duration=c.get("short_duration", [40, 55]), **common).strip()
-        return sub, prompt
+        return sub, prompt, None
     used_n = {history.norm(t) for t in history.used_topics(a.channel)}
-    topic = a.topic
+    from engine import topic_plan
+    topic, entry = a.topic, None
+    if not topic:
+        entry = next(iter(topic_plan.upcoming(a.channel, 1)), None)
+        topic = entry and entry["topic"]
     if not topic:
         fresh = [t for t in c["topic_ideas"] if history.norm(t) not in used_n]
         if fresh:
@@ -510,25 +518,25 @@ def create_prompt(cfg, a, c, video_dir, rng, teaser=True):
                      "with a new setting, a new side character and a new lesson angle." if same else
                      "This topic is new on the channel.")
     uniqueness = uniqueness_note(a.channel, a.topic or (topic if not topic.startswith("none given") else None),
-                                 a.renderer, rng)
+                                 a.renderer, rng, planned=bool(entry))
     from engine import variety
     vnote = variety.prompt_note(a.channel, c.get("home_sets", []))
-    uniqueness = uniqueness + ("\n" + vnote if vnote else "")
+    uniqueness = uniqueness + ("\n" + vnote if vnote else "") + ("\n" + topic_plan.prompt_note(entry) if entry else "")
     prompt = cfg["run_prompt"].format(
         topic=topic, topic_history=topic_history, uniqueness=uniqueness,
         renderer_note=RENDERER_NOTE[a.renderer].format(home=", ".join(c.get("home_sets", [])) or "any"),
         **common).strip()
-    return topic, prompt
+    return topic, prompt, entry
 
 
 REWRITE_PROMPT = """REWRITE (story ledger) for {video_dir}: this script repeats an earlier story of the channel
-(lines starting "variety:" are the variety rules of output/history/<channel>.json: fix just those fields/sets if
-they are the only problems):
+(if every line starts with "variety:", "plan:", "ending:" or "cake": fix just what it names and keep the story; a
+"similarity N/100" line lists which parts match most, change those parts):
 {issues}
 Rewrite {video_dir}/src/script.json (and src/scenes.py to match) as a CLEARLY NEW story: new premise, plot, setting,
 side character and lesson/twist; new title; no sentence copied from the ledger below. Update the "ledger" block.
 KEEP THE TOPIC: this video's topic is "{topic}" (a topic may repeat with a new story, setting, side character and
-twist: CLAUDE.md "Story ledger"); never switch to another topic or lesson to escape the repeat.
+twist: CLAUDE.md "Story ledger"); never switch to another topic or lesson to escape the repeat.{plan}
 Ledger (never repeat):
 {ledger}
 Then run `python3 -m engine.history check {video_dir}` and stop. Don't render previews.
@@ -558,6 +566,15 @@ by adding what shows it or by changing the words. Counting scenes: only "count":
 places the card; never a count_card prop) and the spoken numbers and things match it. One third-person narrator; no
 "What happens next?". Set "payoff" and show it in the last scene. Then run `python3 -m engine.story_rules {video_dir}` until
 it prints no issues and `python3 -m engine.history check {video_dir}` once. No preview. Stop with `ISSUES: [...]`."""
+
+DESC_PROMPT = """REWRITE (description vs scenes) for {video_dir} (before any render; follow CLAUDE.md "Kids: CREATE"): the
+title, hook_title, caption or description promises something the scenes do not show:
+{issues}
+Fix it in src/script.json only: reword the title / hook_title / caption / description so it says just what the scenes
+show (plain and true: who does what, where, with which thing), keeping the caption's form (one line + one emoji + a
+question to the child). Leave the scenes, stages and narration as they are unless a promise is the point of the story
+and one small change shows it. Then run `python3 -m engine.story_rules {video_dir}` and
+`python3 -m engine.history check {video_dir}` until both print no issues. No preview. Stop with `ISSUES: [...]`."""
 
 STAGE_PROMPT = """REWRITE (staging) for {video_dir} (before any render; follow CLAUDE.md "Kids: CREATE" and engine/API.md
 "What the engine can stage"): Blender staged every scene and measured it from the camera. It moved friends, things and
@@ -1314,6 +1331,7 @@ def main():
                     help="news/football: auto (default) = Premiere when its bridge answers, else the FFmpeg backup")
     ap.add_argument("--check-premiere", action="store_true", help="test the Premiere bridge with a 5-second sequence")
     ap.add_argument("--install-premiere", action="store_true", help="link the News Bridge panel into Premiere")
+    ap.add_argument("--plan", action="store_true", help="kids channels: show the next 10 planned videos (topic plan)")
     ap.add_argument("--dry-run", action="store_true", help="print the CREATE prompt, don't run anything")
     ap.add_argument("--simulate", action="store_true",
                     help="what an execution would make, without Claude or rendering (news: real fetch + pretend picks "
@@ -1341,6 +1359,11 @@ def main():
         return
     if a.today:
         return today_report(cfg, [a.channel] if a.channel else list(active), a.date)
+    if a.plan:
+        from engine import topic_plan
+        for k in [a.channel] if a.channel else list(topic_plan.load()):
+            topic_plan.show(k)
+        return
     if a.all:
         return run_all(cfg, a, active)
     if a.list or not a.channel:
@@ -1409,7 +1432,7 @@ def story_main(cfg, a, c):
     if a.simulate:
         return simulate_story(cfg, a, c, n)
     if a.dry_run:  # no lock, no folder: shows what the next run would be asked
-        _, prompt = create_prompt(cfg, a, c, peek_video_dir(a.date, a.channel), random.Random(), teaser=horror and n >= 2)
+        _, prompt, _ = create_prompt(cfg, a, c, peek_video_dir(a.date, a.channel), random.Random(), teaser=horror and n >= 2)
         print(prompt)
         print(f"\n[dry-run] CREATE prompt: {len(prompt)} chars, ~{len(prompt) // 4} tokens", file=sys.stderr)
         return
@@ -1440,7 +1463,9 @@ def simulate_story(cfg, a, c, n):
     rng = random.Random(0)
     units = story_units(c, n)
     used_n = {history.norm(t) for t in history.used_topics(a.channel)}
-    fresh = [t for t in c.get("topic_ideas", []) if history.norm(t) not in used_n]
+    from engine import topic_plan
+    fresh = [p["topic"] for p in topic_plan.upcoming(a.channel, n)] or \
+        [t for t in c.get("topic_ideas", []) if history.norm(t) not in used_n]
     ledger = history.entries(a.channel)
     subs = c.get("sub_genres") or []
     nxt = next_sub_genre(a.channel, c) if subs else None
@@ -1499,6 +1524,11 @@ def story_execute(cfg, a, c, lock, n):
                                          cost=STORY.get("cost", 0.0), video_dir=vd, error=err))
             log_error(f"{a.channel} video {k}", err, "continuing with the next video", video=vd)
         r = STORY["results"][-1]
+        if r.get("crashed") and r.get("video_dir"):      # no video came out of this topic plan entry: plan it again
+            from engine import topic_plan
+            p = topic_plan.of_video(os.path.join(ROOT, r["video_dir"]))
+            if p:
+                print(f"[plan] {p['id']}: no video made, now {topic_plan.release(a.channel, p['id'])}", flush=True)
         made += r["made"]
         crashed_in_row = crashed_in_row + 1 if r.get("crashed") else 0
         print(f"[exec] {a.channel} run {k}/{len(units)} done: {r['made']} video(s) ({r['verified']} verified); "
@@ -1511,19 +1541,22 @@ def story_execute(cfg, a, c, lock, n):
 
 
 def make_video(cfg, a, c, lock, teaser=False):
-    """With the queue lock held: reserve a folder, CREATE -> story LEDGER check (+ Haiku judge; REWRITE max 2x) ->
-    BUILD (+ FIX) -> FINISH (status.json) -> VERIFY (story_verify gate, ready/ + needs_review/) -> ledger record,
+    """With the queue lock held: reserve a folder, CREATE -> SCRIPT STAGE (script_gate; REWRITE max 2x per kind; a
+    script that still fails is never rendered) -> STAGING -> BUILD (+ FIX) -> FINISH (status.json) -> VERIFY (story_verify gate, ready/ + needs_review/) -> ledger record,
     videos.csv, run summary. Records its result in STORY (crashes exit through stop_crashed: story_execute catches)."""
-    from engine import news_logs, story_verify
+    from engine import news_logs, script_gate, story_verify, topic_plan
     from engine.log import error as log_error
     video_dir = next_video_dir(a.date, a.channel)    # this run's own new folder
     STORY["video_dir"], STORY["cost"] = video_dir, 0.0
     write_lock_holder(lock, video_dir)
     horror = c.get("format") == "horror"
-    topic, prompt = create_prompt(cfg, a, c, video_dir, random.Random(), teaser=teaser)
+    topic, prompt, entry = create_prompt(cfg, a, c, video_dir, random.Random(), teaser=teaser)
     os.makedirs(os.path.join(ROOT, video_dir, "src"), exist_ok=True)
-    json.dump(dict(channel=a.channel, topic=topic, teaser=teaser, renderer=a.renderer),
-              open(os.path.join(ROOT, video_dir, "src", "plan.json"), "w"), indent=1)
+    json.dump(dict(channel=a.channel, topic=topic, teaser=teaser, renderer=a.renderer, plan=entry),
+              open(os.path.join(ROOT, video_dir, "src", "plan.json"), "w"), indent=1, ensure_ascii=False)
+    if entry:
+        topic_plan.mark(a.channel, entry["id"], "used", video_dir)
+        print(f"[plan] {topic_plan.describe(entry)}", flush=True)
     run_log = run_log_path(video_dir)
     open(run_log, "w").write(f"make.py {' '.join(sys.argv[1:])}\nstarted {datetime.datetime.now():%Y-%m-%d %H:%M:%S}\n"
                              f"channel={a.channel} topic={topic} renderer={a.renderer} model={a.model}\n\n")
@@ -1560,60 +1593,62 @@ def make_video(cfg, a, c, lock, teaser=False):
             STORY["results"].append(dict(ok=False, crashed=True, made=0, verified=0, needs=0, cost=total_cost(),
                                          video_dir=video_dir, error=st["issues"][0]))
             return
-        # ---- STORY LEDGER: before any scene is drawn (rewrite max REWRITE_TRIES times)
-        led = None
-        for attempt in range(REWRITE_TRIES + 1):
-            led = history.check(vd, use_judge=True)
-            costs.append((f"LEDGER{attempt + 1}", led.get("cost_usd", 0.0)))
-            print(f"[ledger] {'unique' if led['ok'] else 'REPEAT: ' + '; '.join(led['issues'])[:300]}"
-                  + "".join(f"\n[ledger]   judge {sc}/10 vs {d}" for d, sc, _ in led["judged"]), flush=True)
-            log("history", "ledger-check", video=video_dir, attempt=attempt + 1, ok=led["ok"], issues=led["issues"][:5],
-                judged=led["judged"], cost_usd=led.get("cost_usd"))
-            if led["ok"] or attempt == REWRITE_TRIES:
-                break
-            rp = REWRITE_PROMPT.format(video_dir=video_dir, topic=topic, issues="\n".join(f"- {x}" for x in led["issues"]),
-                                       ledger=history.summary(a.channel, LEDGER_IN_PROMPT))
-            _, res = claude_phase(f"REWRITE{attempt + 1}", rp, FIX_TURNS, a.model, run_log, video_dir, costs)
-            visual = reported_issues(res) or visual
-        # ---- SHOW CHECK (kids STORY_ADVENTURE): show, don't tell / visible action / narrator / metadata, before any
-        #      render; a failing script goes back to Claude (max REWRITE_TRIES)
-        try:
-            from engine import story_rules
-            sj = json.load(open(os.path.join(vd, "src", "script.json")))
-            if c.get("kind") == "story" and (sj.get("template") or "").upper() == "STORY_ADVENTURE" \
-                    and sj.get("format") != "horror":
-                for attempt in range(REWRITE_TRIES + 1):
-                    sj = json.load(open(os.path.join(vd, "src", "script.json")))
-                    ri, _ = story_rules.all_checks(sj, vd)
-                    log("verify", "show-check", video=video_dir, attempt=attempt + 1, issues=ri[:12], n=len(ri))
-                    print(f"[show-check] {'ok' if not ri else f'{len(ri)} issues: ' + '; '.join(ri)[:400]}", flush=True)
-                    if not ri or attempt == REWRITE_TRIES:
-                        break
-                    sp = SHOW_PROMPT.format(video_dir=video_dir, issues="\n".join(f"- {x}" for x in ri[:40]))
-                    _, res = claude_phase(f"REWRITE-SHOW{attempt + 1}", sp, FIX_TURNS, a.model, run_log, video_dir, costs)
-                    visual = reported_issues(res) or visual
-        except Exception as e:
-            log_error("show-check", f"{type(e).__name__}: {e}", "skipped (the review still checks)", video=video_dir)
-        # ---- PRE-CHECK: the gate's independent script check, now, while its findings can still be fixed
-        try:
-            for attempt in range(2):
-                probs, pc, perr = story_verify.script_check(vd)
-                costs.append((f"PRECHECK{attempt + 1}", pc))
-                log("verify", "precheck", video=video_dir, attempt=attempt + 1, problems=probs[:6], error=perr,
-                    cost_usd=pc)
-                print(f"[precheck] {'ok' if not probs else 'found: ' + '; '.join(probs)[:400]}"
-                      + (f" (check error: {perr[:80]})" if perr else ""), flush=True)
-                if not probs or attempt == 1:
-                    break
-                pp = PRECHECK_PROMPT.format(video_dir=video_dir, issues="\n".join(f"- {x}" for x in probs))
-                _, res = claude_phase("SCRIPTFIX", pp, FIX_TURNS, a.model, run_log, video_dir, costs)
+        # ---- SCRIPT STAGE: everything that can be checked from the script alone, before the staging precheck and any
+        #      render: repeats + similarity, show rules, description vs scenes, safety (engine/script_gate.py)
+        gate_log = []
+        ledger_note = lambda: ("\nKeep the topic plan's values too, whatever else changes:\n" + topic_plan.prompt_note(entry)) \
+            if entry else ""
+
+        def script_stage(label, tries):
+            """Check the script; send it back to Claude with the reason (at most `tries` times per kind of problem).
+            -> True when it passes everything. Haiku answers are kept per script, so an unchanged one costs nothing."""
+            nonlocal visual
+            used = dict.fromkeys(script_gate.KINDS, 0)
+            while True:
+                r = script_gate.run(vd)
+                costs.append(("SCRIPTCHECK", r["cost"]))
+                kind = next((k for k in script_gate.KINDS if r["issues"][k]), None)
+                found = r["issues"][kind] if kind else []
+                sim = r["similarity"] or {}
+                gate_log.append(dict(before=label, ok=r["ok"], kind=kind, issues=found[:12], n=len(found),
+                                     similarity=sim.get("score"), closest=sim.get("closest"), judge_max=sim.get("judge_max"),
+                                     error=r["error"], sent_back=bool(kind and used[kind] < tries)))
+                log("verify", "script-stage", video=video_dir, **{k: v for k, v in gate_log[-1].items()}, cost_usd=r["cost"])
+                print(f"[script-stage] {'ok' if r['ok'] else (kind or 'check error') + ': ' + ('; '.join(found) or str(r['error']))[:400]}"
+                      + (f" | similarity {sim.get('score')}/100 (max {sim.get('max_allowed')}) vs {sim.get('closest')}" if sim else ""),
+                      flush=True)
+                if r["ok"] or not kind or used[kind] >= tries:
+                    return r["ok"]
+                used[kind] += 1
+                lines = "\n".join(f"- {x}" for x in found[:40])
+                if kind == "duplicate":
+                    pr = REWRITE_PROMPT.format(video_dir=video_dir, topic=topic, issues=lines, plan=ledger_note(),
+                                               ledger=history.summary(a.channel, LEDGER_IN_PROMPT))
+                else:
+                    pr = {"show": SHOW_PROMPT, "description": DESC_PROMPT, "safety": PRECHECK_PROMPT}[kind].format(
+                        video_dir=video_dir, issues=lines)
+                name = {"duplicate": "REWRITE", "show": "REWRITE-SHOW", "description": "REWRITE-DESC", "safety": "SCRIPTFIX"}[kind]
+                _, res = claude_phase(f"{name}{used[kind]}", pr, FIX_TURNS, a.model, run_log, video_dir, costs)
                 visual = reported_issues(res) or visual
-        except Exception as e:
-            log_error("precheck", f"{type(e).__name__}: {e}", "skipped (the gate still checks)", video=video_dir)
-        os.makedirs(os.path.join(vd, "review"), exist_ok=True)
-        json.dump(led, open(os.path.join(vd, "review", "ledger.json"), "w"), indent=1, ensure_ascii=False)
-        if not led["ok"]:
-            log_error("story ledger", "; ".join(led["issues"])[:300], "built anyway -> needs_review", video=video_dir)
+
+        def refuse():
+            """The script still fails: nothing is rendered. status.json says why (story_execute frees the plan entry)."""
+            r = json.load(open(os.path.join(vd, "review", "script_gate.json")))
+            why = [f"{k}: {x}" for k in script_gate.KINDS for x in r["issues"][k]] or [f"script check did not answer: {r['error']}"]
+            st = dict(ok=False, state="script_rejected", rendered=False, issues=why, similarity=r["similarity"],
+                      script_stage=gate_log, minutes=round((time.time() - t_start) / 60, 1), cost_usd=total_cost())
+            json.dump(st, open(os.path.join(vd, "status.json"), "w"), indent=1, ensure_ascii=False)
+            log("make", "end", video=video_dir, ok=False, rendered=False, issues=why[:6], model=a.model, cost_usd=total_cost())
+            log_error("script stage", "; ".join(why)[:300], "not rendered", video=video_dir)
+            print(f"[make] NOT RENDERED: the script failed the script stage ({'; '.join(why)[:300]})\n"
+                  f"[make] cost:   ${total_cost()}", flush=True)
+            STORY["cost"] = total_cost()
+            summary(False, 0, why[0])
+            STORY["results"].append(dict(ok=False, crashed=True, made=0, verified=0, needs=0, cost=total_cost(),
+                                         video_dir=video_dir, error="script rejected before rendering: " + why[0]))
+
+        if not script_stage("staging", REWRITE_TRIES):
+            return refuse()
         # ---- STAGING (kids Shorts in 3D): Blender stages every scene and runs the staging precheck before anything is
         #      rendered; a scene it cannot fix goes back to Claude (REWRITE-STAGE, max STAGE_TRIES), not to the render
         staging_log = []
@@ -1621,14 +1656,15 @@ def make_video(cfg, a, c, lock, teaser=False):
         def stage_scenes(label):
             """Stage every scene in Blender (nothing rendered); scenes the precheck cannot fix go back to Claude.
             Runs before the first build and again after every FIX (a FIX changes stages; unchanged scenes are
-            cached, so a re-stage costs seconds)."""
+            cached, so a re-stage costs seconds). Each rewrite passes the script stage again first.
+            -> False when a rewritten script no longer passes the script stage."""
             nonlocal visual
             if not (c.get("kind") == "story" and c.get("format") != "horror" and a.renderer in ("auto", "blender")):
-                return
+                return True
             try:
                 sj = json.load(open(os.path.join(vd, "src", "script.json")))
                 if (sj.get("template") or "").upper() != "STORY_ADVENTURE" or sj.get("renderer", "blender") != "blender":
-                    return
+                    return True
                 for attempt in range(STAGE_TRIES + 1):
                     stg = staging_pass(video_dir, run_log)
                     fails = (stg or {}).get("failed") or {}
@@ -1643,11 +1679,15 @@ def make_video(cfg, a, c, lock, teaser=False):
                         f"- scene {k}: " + "; ".join(v) for k, v in fails.items()))
                     _, res = claude_phase(f"REWRITE-STAGE{len(staging_log)}", sp, FIX_TURNS, a.model, run_log, video_dir, costs)
                     visual = reported_issues(res) or visual
+                    if not script_stage("staging again", 1):
+                        return False
             except Exception as e:
                 log_error("staging", f"{type(e).__name__}: {e}", "skipped (the build still prechecks each scene)",
                           video=video_dir)
+            return True
 
-        stage_scenes("build 1")
+        if not stage_scenes("build 1"):
+            return refuse()
         # ---- BUILD (+ FIX rounds, only for content issues; a crash goes to Claude only if it is in this video's
         #      own code; a temporary one is rebuilt once without Claude)
         retried, rnd = False, 0
@@ -1685,12 +1725,22 @@ def make_video(cfg, a, c, lock, teaser=False):
                 summary(False, 0, why)
                 stop_crashed(video_dir, why, "fatal", issues + visual, costs, t_start, a.model)
             rnd += 1
+            keep = os.path.join(vd, ".work", "src_before_fix")     # the script of the video that exists now
+            shutil.rmtree(keep, ignore_errors=True)
+            shutil.copytree(os.path.join(vd, "src"), keep)
             add = new_addons(t_start)
             fp = FIX_PROMPT.format(video_dir=video_dir, found=FIX_FOUND[found], issues="\n".join(f"- {x}" for x in issues),
                                    addons=("\nAdd-ons made for this video: " + ", ".join(add)) if add else "")
             _, res = claude_phase(f"FIX{rnd}", fp, FIX_TURNS, a.model, run_log, video_dir, costs)
             visual = reported_issues(res) or visual
-            stage_scenes(f"build {rnd + 1}")          # the FIX changed stages: stage them again before rendering
+            # the FIX changed the script: the script stage and the staging again, before anything is rendered
+            if not (script_stage(f"build {rnd + 1}", 1) and stage_scenes(f"build {rnd + 1}")):
+                shutil.copytree(keep, os.path.join(vd, "src"), dirs_exist_ok=True)
+                script_gate.run(vd)
+                print("[make] the fixed script fails the script stage: not rendered again, the last build stays", flush=True)
+                if crash:
+                    return refuse()
+                break
         write_script_txt(video_dir)
         note = ensure_tags(video_dir, c)
         if note:
@@ -1754,6 +1804,9 @@ def make_video(cfg, a, c, lock, teaser=False):
                    minutes=round((time.time() - t_start) / 60, 1), cache_policy="auto", keep_cache=bool(a.keep_cache))
         if locals().get("staging_log"):     # the staging pass before the render (scenes the precheck fixed / sent back to REWRITE)
             stj["staging_pass"] = locals()["staging_log"]
+        stj["script_stage"] = gate_log          # what the script checks found and sent back before any render
+        if entry:
+            stj["topic_plan"] = {k: v for k, v in entry.items() if k not in ("status", "tries", "videos")}
         json.dump(stj, open(sp, "w"), indent=1, ensure_ascii=False)
         if a.keep_cache:
             print("[cache] --keep-cache: frame cache kept", flush=True)

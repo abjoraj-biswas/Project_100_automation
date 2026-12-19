@@ -2,7 +2,7 @@
 import math
 from engine.kit import *
 
-ODD_COLS = {"red": (240, 90, 110), "blue": (70, 140, 235), "green": (90, 185, 100), "yellow": (250, 200, 70)}
+ODD_COLS = {"red": (226, 38, 44), "blue": (70, 140, 235), "green": (90, 185, 100), "yellow": (250, 200, 70)}
 
 
 def odd_sock(p, x, y, s=1.0, t=0.0, color="red", at=0.0):

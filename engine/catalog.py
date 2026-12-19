@@ -72,6 +72,9 @@ ITEMS = {
     "apple": ("apples (on a counting card)", ["apple", "apples"]),
     "fish": ("little fish (on a counting card)", ["fish", "fishes"]),
     "block": ("toy blocks (on a counting card)", ["block", "blocks"]),
+    "outfit": ("warm clothes for the host: scarf, hat, boots, mittens", []),
+    "lantern_parade": ("glowing paper lanterns", ["lantern", "lanterns"]),
+    "tooth_helper": ("a tooth-brushing picture: toothpaste, round and round, a shiny tooth", []),
 }
 COUNT_KEYS = {"duck": "duck", "cookie": "cookies", "balloon": "balloons", "flower": "thirsty_flower", "ball": "loose_toy",
               "apple": "apple", "star": "star", "heart": "heart", "block": "block", "fish": "fish"}

@@ -728,12 +728,15 @@ def prop_sparkles(B, ctx, spec):
 
 
 def prop_picnic_blanket(B, ctx, spec):
+    """Pink striped blanket under the host and the friend beside it. 0.74 m wide: a wider one makes the 9:16 camera go so
+    far back that the host is under the size limit. spec: "dx" (centre, default 0.16)."""
     m = C.mat("Prop_Blanket", (255, 190, 210), 0.95, 0.05); w = C.mat("Prop_BlanketStripe", (255, 255, 255), 0.95, 0.05)
     x, y = ctx["bibi_xy"]
-    out = [C.box("Prop_Blanket", _coll(), (1.5, 1.0, 0.015), m, (x + 0.15, y - 0.1, 0.008), bevel=0.04, outline=0.006)]
+    x += float(spec.get("dx", 0.16) or 0.0)
+    out = [C.box("Prop_Blanket", _coll(), (0.74, 0.7, 0.015), m, (x, y - 0.12, 0.008), bevel=0.04, outline=0.006)]
     for i in range(3):
-        out.append(C.box(f"Prop_BlanketStripe{i}", _coll(), (0.06, 1.0, 0.017), w, (x - 0.35 + i * 0.5, y - 0.1, 0.009)))
-    plate = C.cylinder("Prop_Plate", _coll(), 0.13, 0.02, C.mat("Prop_Plate", (255, 255, 255), 0.3, 0.4), (x + 0.55, y - 0.25, 0.025), seg=20, outline=0.004)
+        out.append(C.box(f"Prop_BlanketStripe{i}", _coll(), (0.045, 0.7, 0.017), w, (x - 0.23 + i * 0.23, y - 0.12, 0.009)))
+    plate = C.cylinder("Prop_Plate", _coll(), 0.085, 0.02, C.mat("Prop_Plate", (255, 255, 255), 0.3, 0.4), (x + 0.1, y - 0.36, 0.025), seg=20, outline=0.004)
     return out + [plate]
 
 

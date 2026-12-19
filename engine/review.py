@@ -318,6 +318,12 @@ def status(video_dir, visual_issues):
             st["staging_precheck"] = json.load(open(pp))
         except (OSError, ValueError):
             pass
+    gp = os.path.join(video_dir, "review", "script_gate.json")
+    if os.path.exists(gp):      # the script stage (engine/script_gate.py): similarity to the channel's last 10 videos
+        try:
+            st["similarity"] = json.load(open(gp)).get("similarity")
+        except (OSError, ValueError):
+            pass
     json.dump(st, open(os.path.join(video_dir, "status.json"), "w"), indent=1, ensure_ascii=False)
     log("review", "status", video=video_dir, ok=not issues, issues=issues, format=st["format"], series=st["series"],
         scene_count=st["scene_count"], style_checks=checks)

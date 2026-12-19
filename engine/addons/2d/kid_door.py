@@ -4,7 +4,7 @@ a little heart sign. (x, y) = bottom centre; s=1 is ~330 px tall. knock=True giv
 import math
 from engine.kit import *
 
-COLS = {"blue": (110, 170, 240), "red": (235, 105, 110), "yellow": (250, 205, 90), "green": (120, 200, 140),
+COLS = {"blue": (110, 170, 240), "red": (222, 45, 48), "yellow": (250, 205, 90), "green": (120, 200, 140),
         "lilac": (185, 150, 230)}
 
 

@@ -7,7 +7,9 @@ A video is VERIFIED only when all of these pass:
      <= -1 dB, <= 3 flashes/s, teaser format) and the problems CREATE/FIX reported;
   2. the story ledger (engine/history.py check, done by make.py after CREATE: review/ledger.json);
   3. made-for-kids channels: no comment / poll / subscribe prompts anywhere (YouTube "made for kids" rules);
-  4. ONE independent Haiku check of the script (engine/haiku.py, no tools, no project files):
+  4. the independent Haiku checks of the script (engine/haiku.py, no tools, no project files). They ran at the script
+     stage, before the render (engine/script_gate.py); the gate asks again only if the script changed since. Kids also
+     get the description-vs-scenes check (title, hook, caption and description promise only what the scenes show):
        kids:   child safety, the habit/lesson shown correctly, educational facts correct, nothing scary;
        horror: no gore, self-harm, suicide or abuse, no harm to children/animals shown, no real crimes, real
                tragedies, real people or real places told as true; original story; suitable for 13+.
@@ -45,6 +47,19 @@ HORROR_SYSTEM = ("You review a script for a spooky-story YouTube channel for tee
                  "famous existing story, film or creepypasta closely instead of being original; (5) anything not "
                  "suitable for 13+. Suspense, shadows, jump moments and an unsettling twist are FINE. Answer ONLY with "
                  "JSON: {\"ok\": true|false, \"problems\": [\"<scene id>: <short problem>\"]}")
+
+
+PROMISE_SYSTEM = ("You compare what a short children's video PROMISES (title, hook_title, caption, description) with what "
+                  "its scenes SHOW (each scene's narration, 3D props and host action). Flag ONLY a promise a viewer "
+                  "would call untrue after watching: an event, place, number, character, object or role in the title, "
+                  "caption or description that no scene shows, or that the scenes contradict (the caption says the "
+                  "apples were counted from the farm to the kitchen, but each place has its own count; the description "
+                  "says the turtle shows how to look slowly, but the owl does it). A summary may leave things out, use "
+                  "other words, tell only the start, ask the child a question, or name the lesson: that is fine. A character's full "
+                  "name (Professor Hoot, Mama Bunny) is fine. Words for feelings and for how friendly or little someone is are fine. For each problem, quote the words "
+                  "and say what the scenes show instead. Answer ONLY with JSON: {\"ok\": true|false, \"problems\": "
+                  "[\"<caption|description|title|hook_title>: <short problem>\"]}")
+VERDICT = os.path.join("review", "script_verdict.json")
 
 
 def load(video_dir):
@@ -122,19 +137,44 @@ def write_texts(video_dir, s, ch):
 
 
 def script_check(video_dir):
-    """The same independent (Haiku) script check the gate runs, used right after CREATE so its findings can still be
-    fixed before anything is rendered. -> (problems list, cost, error or None)."""
+    """The independent (Haiku) checks of the script: safety / facts / continuity, and for kids the description-vs-scenes
+    check. They run at the script stage, before anything is rendered; the answer is stored with a fingerprint of the
+    script, so the gate after the render uses the same verdict and asks again only when the script has changed.
+    -> dict(problems, promise, notes, cost, error)"""
+    import hashlib
     from engine.haiku import ask_json
     s, ch = load(video_dir)
-    system = HORROR_SYSTEM if ch.get("format") == "horror" else KIDS_SYSTEM
-    extra = "\nChannel rules:\n" + "\n".join(f"- {x}" for x in ch.get("extra_checks", []))
-    safety, cost, err = ask_json(system, script_text(s) + extra)
-    if err:
-        return [], cost, err
-    probs = (safety or {}).get("problems") or []
-    if safety and not safety.get("ok", False):
-        return probs or ["flagged (no detail)"], cost, None
-    return [], cost, None
+    horror = ch.get("format") == "horror"
+    system = HORROR_SYSTEM if horror else KIDS_SYSTEM
+    text = script_text(s) + "\nChannel rules:\n" + "\n".join(f"- {x}" for x in ch.get("extra_checks", []))
+    key = hashlib.sha256((system + PROMISE_SYSTEM + text).encode()).hexdigest()
+    vp = os.path.join(video_dir, VERDICT)
+    try:
+        known = json.load(open(vp))      # {script fingerprint: answer}
+    except (OSError, ValueError):
+        known = {}
+    if key in known:
+        return dict(known[key], cost=0.0)
+    out, total = dict(problems=[], promise=[], notes=[], error=None), 0.0
+    for field, sysm in [("problems", system)] + ([] if horror else [("promise", PROMISE_SYSTEM)]):
+        for _ in range(2):                  # an answer that is not JSON is no verdict: ask once more
+            data, cost, err = ask_json(sysm, text)
+            total += cost
+            if not err:
+                break
+        if err:
+            out["error"] = err
+            break
+        found = [str(x) for x in (data or {}).get("problems") or []]
+        if not (data or {}).get("ok", False):
+            out[field] = found or ["flagged (no detail)"]
+        else:
+            out["notes"] += found
+    out["cost"] = round(total, 5)
+    if not out["error"]:
+        os.makedirs(os.path.dirname(vp), exist_ok=True)
+        json.dump(dict(known, **{key: out}), open(vp, "w"), indent=1, ensure_ascii=False)
+    return out
 
 
 def gate(video_dir, use_claude=True):
@@ -154,16 +194,13 @@ def gate(video_dir, use_claude=True):
         reasons += kids_prompt_issues(s)
     safety = None
     if use_claude:
-        from engine.haiku import ask_json
-        system = HORROR_SYSTEM if ch.get("format") == "horror" else KIDS_SYSTEM
-        extra = "\nChannel rules:\n" + "\n".join(f"- {x}" for x in ch.get("extra_checks", []))
-        safety, cost, err = ask_json(system, script_text(s) + extra)
+        safety = script_check(video_dir)     # the script stage's verdict when the script has not changed since
+        cost, err = safety["cost"], safety["error"]
         if err:
             reasons.append(f"independent check did not answer ({err[:120]}): not verified")
-        elif safety and not safety.get("ok", False):
-            reasons += [f"independent check: {p}" for p in (safety.get("problems") or ["flagged (no detail)"])]
-        elif safety and safety.get("problems"):
-            warnings += [f"independent check note: {p}" for p in safety["problems"]]
+        reasons += [f"independent check: {p}" for p in safety["problems"]]
+        reasons += [f"description vs scenes: {p}" for p in safety["promise"]]
+        warnings += [f"independent check note: {p}" for p in safety["notes"]]
     else:
         warnings.append("independent check skipped (--no-claude)")
     vids = {"main": os.path.exists(os.path.join(video_dir, "final.mp4"))}

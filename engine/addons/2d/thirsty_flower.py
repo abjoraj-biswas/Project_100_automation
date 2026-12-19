@@ -2,7 +2,7 @@
 import math
 from engine.kit import *
 
-FLOWER_COLS = {"red": (255, 112, 128), "yellow": (255, 200, 60), "blue": (110, 170, 250)}
+FLOWER_COLS = {"red": (232, 44, 50), "yellow": (255, 200, 60), "blue": (110, 170, 250)}
 
 
 def thirsty_flower(p, x, y, s=1.0, t=0.0, color="red", perk=1.0, drink=False):

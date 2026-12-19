@@ -8,7 +8,7 @@ import math
 KIND = "prop"
 NO_SHADOW = False
 
-COLORS = {"blue": (110, 170, 240), "red": (235, 105, 110), "yellow": (250, 205, 90), "green": (120, 200, 140),
+COLORS = {"blue": (110, 170, 240), "red": (222, 45, 48), "yellow": (250, 205, 90), "green": (120, 200, 140),
           "lilac": (185, 150, 230)}
 H, W = 1.05, 0.56          # door leaf height / width (m)
 KNOCK_TAPS = (0.45, 0.8, 1.15)   # same as engine/blender_render.py

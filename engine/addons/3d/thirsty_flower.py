@@ -5,7 +5,7 @@ import math
 KIND = "prop"
 NO_SHADOW = False
 
-COLS = {"red": (255, 112, 128), "yellow": (255, 200, 60), "blue": (110, 170, 250)}
+COLS = {"red": (232, 44, 50), "yellow": (255, 200, 60), "blue": (110, 170, 250)}
 
 
 def _perk(keys, t):
